@@ -10,7 +10,7 @@ public final class ContactEmail {
     private static final Pattern LABEL=Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
     /** Conservative ASCII business mailbox syntax; no DNS probing or email inference. */
     public static Optional<String> canonical(String input){
-        if(input==null)return Optional.empty();
+        if(input==null||input.chars().anyMatch(Character::isISOControl))return Optional.empty();
         String email=input.trim();
         if(email.length()>254||email.chars().anyMatch(c->c<33||c>126))return Optional.empty();
         int at=email.indexOf('@');

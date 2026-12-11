@@ -48,6 +48,7 @@ public class IdentityService {
             SELECT u.id AS user_id,w.id AS workspace_id,u.display_name,m.role,w.mode
             FROM memberships m JOIN users u ON u.id=m.user_id JOIN workspaces w ON w.id=m.workspace_id
             WHERE m.user_id=? AND m.workspace_id=? AND w.mode=?
+              AND (w.mode<>'DEMO' OR w.created_at>CURRENT_TIMESTAMP-INTERVAL '30 days')
             """, (rs,n) -> new WorkspacePrincipal(rs.getObject("user_id",UUID.class),rs.getObject("workspace_id",UUID.class),
                 rs.getString("display_name"),rs.getString("role"),rs.getString("mode")),p.userId(),p.workspaceId(),settings.mode);
         if (matches.size()!=1) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

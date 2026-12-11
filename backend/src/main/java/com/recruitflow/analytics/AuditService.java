@@ -15,7 +15,7 @@ public class AuditService {
     public AuditService(JdbcTemplate jdbc){this.jdbc=jdbc;}
     public record Event(String id,String category,String action,UUID referenceId,Instant occurredAt){}
     public record Page(List<Event> items,String nextCursor){}
-    private static final Set<String> CATEGORIES=Set.of("DISCOVERY","CONSENT","CONTACT","APPROVAL","OUTREACH","CONVERSATION","TEMPLATE");
+    private static final Set<String> CATEGORIES=Set.of("DISCOVERY","CONSENT","CONTACT","APPROVAL","OUTREACH","CONVERSATION","TEMPLATE","SECURITY");
     // Read-only activity projection from persisted records; no message content, email or free-form reason.
     private static final String SQL="""
         WITH events AS (
@@ -27,6 +27,7 @@ public class AuditService {
           UNION ALL SELECT 'attempt:'||id::text,'OUTREACH',kind||'_'||state,id,created_at FROM send_attempts WHERE workspace_id=? AND mode=?
           UNION ALL SELECT 'conversation:'||id::text,'CONVERSATION',event_type,root_attempt_id,occurred_at FROM conversation_events WHERE workspace_id=?
           UNION ALL SELECT 'template:'||id::text,'TEMPLATE','TEMPLATE_REVISION_CREATED',id,created_at FROM templates WHERE workspace_id=?
+          UNION ALL SELECT 'security:'||id::text,'SECURITY',action,reference_id,occurred_at FROM security_events WHERE workspace_id=?
         ) SELECT * FROM events WHERE true
         """;
     @Transactional(readOnly=true)
@@ -40,7 +41,7 @@ public class AuditService {
             time=Instant.parse(parts[1]).atOffset(ZoneOffset.UTC);key=parts[2];
         }catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid cursor");}
         UUID w=p.workspaceId();
-        List<Object> args=new ArrayList<>(List.of(w,"DEMO".equals(p.workspaceMode())?"DEMO":"APPROVED",w,w,w,w,w,p.workspaceMode(),w,w));
+        List<Object> args=new ArrayList<>(List.of(w,"DEMO".equals(p.workspaceMode())?"DEMO":"APPROVED",w,w,w,w,w,p.workspaceMode(),w,w,w));
         StringBuilder sql=new StringBuilder(SQL);
         if(category!=null){sql.append(" AND category=?");args.add(category);}
         if(key!=null){sql.append(" AND (happened,event_id)<(?,?)");args.add(time);args.add(key);}
