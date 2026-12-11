@@ -39,12 +39,16 @@ public class DiscoveryService {
         String decision=r.getString("classification");
         var reasons=new ArrayList<String>();String raw=r.getString("reason_codes");
         if(raw!=null&&!raw.isBlank())reasons.addAll(Arrays.asList(raw.split(",")));
-        // A positive snapshot cannot stay eligible when its source post ages out.
-        if(!decision.equals("PENDING")&&published!=null&&published.isBefore(asOf.minus(Duration.ofHours(24)))){
-            decision="REJECTED";if(!reasons.contains("STALE"))reasons.add("STALE");
-        }
-        if(!decision.equals("PENDING")&&published!=null&&published.isAfter(asOf)){
-            decision="REJECTED";if(!reasons.contains("FUTURE_TIMESTAMP"))reasons.add("FUTURE_TIMESTAMP");
+        // Current freshness is evaluated independently of the immutable historical run snapshot.
+        if(!decision.equals("PENDING")){
+            String temporal=published==null?"INVALID_TIMESTAMP":
+                published.isAfter(asOf)?"FUTURE_TIMESTAMP":
+                published.isBefore(asOf.minus(Duration.ofHours(24)))?"STALE":"WITHIN_24H";
+            if(!temporal.equals("WITHIN_24H")){
+                decision="REJECTED";
+                reasons.removeIf(r->Set.of("WITHIN_24H","INVALID_TIMESTAMP","STALE","FUTURE_TIMESTAMP").contains(r));
+                reasons.add(0,temporal);
+            }
         }
         return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),published,r.getString("country"),r.getString("region"),r.getString("contract_evidence"),decision,r.getString("source_mode"),List.copyOf(reasons),asOf);
     }
@@ -123,7 +127,7 @@ public class DiscoveryService {
         List<Object> args=new ArrayList<>();args.add(p.workspaceId());
         if(keyword!=null&&!keyword.isBlank()){sql.append(" AND position(lower(?) in lower(title || ' ' || description || ' ' || contract_evidence))>0");args.add(keyword.trim());}
         if(decision!=null){
-            sql.append(" AND (CASE WHEN classification<>'PENDING' AND (published_at<? OR published_at>?) THEN 'REJECTED' ELSE classification END)=?");
+            sql.append(" AND (CASE WHEN classification<>'PENDING' AND (published_at IS NULL OR published_at<? OR published_at>?) THEN 'REJECTED' ELSE classification END)=?");
             args.add(utc(asOf.minus(Duration.ofHours(24))));args.add(utc(asOf));args.add(decision);
         }
         if(after!=null){sql.append(" AND id>?");args.add(after);}

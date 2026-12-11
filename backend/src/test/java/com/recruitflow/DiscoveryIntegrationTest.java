@@ -57,6 +57,12 @@ class DiscoveryIntegrationTest {
             jdbc.update("UPDATE jobs SET published_at=CURRENT_TIMESTAMP-INTERVAL '25 hours' WHERE workspace_id=? AND classification='ELIGIBLE'",ws);
             assertThat(a.call("GET","/api/v1/jobs?decision=ELIGIBLE",null,null).body()).contains("\"items\":[]");
             assertThat(a.call("GET","/api/v1/jobs?decision=REJECTED",null,null).body()).contains("STALE");
+            UUID staleId=jdbc.queryForObject("SELECT id FROM jobs WHERE workspace_id=? AND classification='ELIGIBLE' LIMIT 1",UUID.class,ws);
+            var stale=a.call("GET","/api/v1/jobs/"+staleId,null,null);
+            assertThat(stale.body()).contains("STALE","REJECTED").doesNotContain("WITHIN_24H");
+            jdbc.update("UPDATE jobs SET published_at=NULL WHERE id=?",staleId);
+            assertThat(a.call("GET","/api/v1/jobs/"+staleId,null,null).body()).contains("INVALID_TIMESTAMP","REJECTED").doesNotContain("WITHIN_24H");
+            assertThat(a.call("GET","/api/v1/jobs?decision=ELIGIBLE",null,null).body()).contains("\"items\":[]");
             assertThat(a.call("GET","/api/v1/discovery/runs/"+run,null,null).body()).contains("\"eligible\":2");
             assertThat(b.call("GET","/api/v1/jobs/"+job,null,null).statusCode()).isEqualTo(404);
             assertThat(b.call("GET","/api/v1/discovery/runs/"+run,null,null).statusCode()).isEqualTo(404);
