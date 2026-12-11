@@ -77,7 +77,7 @@ export default function OutreachWorkspace({session,onExpired,link}:Props){
  {draft&&<div className="outreach-editor">
  <Panel title="Message draft" action={<Pill value={changed?'UNSAVED':draft.state}/>}>
  <p className="small">{draft.kind} · Revision {draft.revision} · Candidate: {draft.candidateName}</p>
- <label className="field">Recipient (source-bound)<div className="readonly-value">{draft.recipient}</div></label>
+ <div className="field">Recipient (source-bound)<div className="readonly-value">{draft.recipient}</div></div>
  <label className="field">Subject<input value={subject} maxLength={250} disabled={busy||!canWrite||draft.state==='SUBMITTED'} onChange={e=>editField(setSubject,e.target.value)}/></label>
  <label className="field message-field">Message preview<textarea value={body} maxLength={12000} disabled={busy||!canWrite||draft.state==='SUBMITTED'} onChange={e=>editField(setBody,e.target.value)}/></label>
  <p className="small">{body.length.toLocaleString()} / 12,000 characters</p>

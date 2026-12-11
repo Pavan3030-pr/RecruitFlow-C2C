@@ -1,17 +1,17 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import type {MouseEvent,ReactNode} from 'react';
 import type {Session,Capabilities} from '../lib/api/auth';
 import {fetchHealth,type HealthStatus} from '../lib/api/health';
 import {routes,resolveRoute} from './routes';
 import {Panel,State,Pill} from '../components/WorkspaceComponents';
-import Dashboard from '../features/dashboard/Dashboard';
-import ContactsWorkspace from '../features/contacts/ContactsWorkspace';
-import OutreachWorkspace from '../features/outreach/OutreachWorkspace';
-import CandidateWorkspace from '../features/operations/CandidateWorkspace';
-import TemplateWorkspace from '../features/operations/TemplateWorkspace';
-import ActivityWorkspace from '../features/operations/ActivityWorkspace';
-import DiscoveryWorkspace from '../features/discovery/DiscoveryWorkspace';
-import JobDetail from '../features/discovery/JobDetail';
+const Dashboard=lazy(()=>import('../features/dashboard/Dashboard'));
+const ContactsWorkspace=lazy(()=>import('../features/contacts/ContactsWorkspace'));
+const OutreachWorkspace=lazy(()=>import('../features/outreach/OutreachWorkspace'));
+const CandidateWorkspace=lazy(()=>import('../features/operations/CandidateWorkspace'));
+const TemplateWorkspace=lazy(()=>import('../features/operations/TemplateWorkspace'));
+const ActivityWorkspace=lazy(()=>import('../features/operations/ActivityWorkspace'));
+const DiscoveryWorkspace=lazy(()=>import('../features/discovery/DiscoveryWorkspace'));
+const JobDetail=lazy(()=>import('../features/discovery/JobDetail'));
 import {jobIdFromPath} from '../features/discovery/model';
 type Props={session:Session;capabilities:Capabilities|null;busy:boolean;error:string;onLogout:()=>void;onSessionExpired:()=>void};
 const icons:Record<string,ReactNode>={
@@ -56,8 +56,8 @@ export default function WorkspaceShell({session,capabilities,busy,error,onLogout
   <aside id="workspace-navigation" className={'app-sidebar'+(menu?' open':'')}><div className="wordmark">RecruitFlow<span>C2C / OPERATIONS</span></div>
   <nav aria-label="Workspace navigation"><p className="nav-label">Workspace</p><div className="nav-list">{routes.map(r=><a key={r.path} className="nav-link" href={r.path} aria-current={route?.path===r.path?'page':undefined} onClick={e=>navigate(e,r.path)}><Icon name={r.icon}/>{r.label}</a>)}</div></nav>
   <div className="app-account"><p className="account-name">{session.displayName}</p><p className="small">{session.role} · {session.workspaceMode==='DEMO'?'Assessment workspace':'Authorized test'}</p><button className="secondary-action" disabled={busy} onClick={onLogout}>{busy?'Signing out…':'Sign out'}</button></div></aside>
-  <main id="workspace-main" className="app-content"><header className="page-head"><div><h1 ref={heading} tabIndex={-1}>{jobId?'Opportunity review':route?.label??'Page not found'}</h1><p className="muted">{route?.description??'This workspace route does not exist.'}</p></div><div className="mode"><strong>{session.workspaceMode==='DEMO'?'DEMO WORKSPACE':'AUTHORIZED TEST'}</strong><span>{session.workspaceMode==='DEMO'?'Synthetic records · No real outreach':'External delivery not configured'}</span></div></header>
+  <main id="workspace-main" className="app-content" tabIndex={-1}><header className="page-head"><div><h1 ref={heading} tabIndex={-1}>{jobId?'Opportunity review':route?.label??'Page not found'}</h1><p className="muted">{route?.description??'This workspace route does not exist.'}</p></div><div className="mode"><strong>{session.workspaceMode==='DEMO'?'DEMO WORKSPACE':'AUTHORIZED TEST'}</strong><span>{session.workspaceMode==='DEMO'?'Synthetic records · No real outreach':'External delivery not configured'}</span></div></header>
   {error&&<p className="auth-error" role="alert">{error}</p>}
-  <div className="page-body">{!route?<State title="Return to your workspace" action={link('/overview','Go to overview',true)}/>:route.path==='/overview'?<Dashboard session={session} capabilities={capabilities} onExpired={expired} link={link}/>:route.path==='/jobs'?(jobId?<JobDetail key={jobId} id={jobId} session={session} onExpired={expired} link={link}/>:<DiscoveryWorkspace session={session} capabilities={capabilities} onExpired={expired} link={link}/>):route.path==='/contacts'?<ContactsWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/outreach'?<OutreachWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/candidates'?<CandidateWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/templates'?<TemplateWorkspace session={session} onExpired={expired}/>:route.path==='/activity'?<ActivityWorkspace onExpired={expired} link={link}/>:<Settings session={session} capabilities={capabilities}/>}</div>
+  <div className="page-body"><Suspense fallback={<p role="status" className="state-box">Loading workspace…</p>}>{!route?<State title="Return to your workspace" action={link('/overview','Go to overview',true)}/>:route.path==='/overview'?<Dashboard session={session} capabilities={capabilities} onExpired={expired} link={link}/>:route.path==='/jobs'?(jobId?<JobDetail key={jobId} id={jobId} session={session} onExpired={expired} link={link}/>:<DiscoveryWorkspace session={session} capabilities={capabilities} onExpired={expired} link={link}/>):route.path==='/contacts'?<ContactsWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/outreach'?<OutreachWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/candidates'?<CandidateWorkspace session={session} onExpired={expired} link={link}/>:route.path==='/templates'?<TemplateWorkspace session={session} onExpired={expired}/>:route.path==='/activity'?<ActivityWorkspace onExpired={expired} link={link}/>:<Settings session={session} capabilities={capabilities}/>}</Suspense></div>
   </main></div>
 }

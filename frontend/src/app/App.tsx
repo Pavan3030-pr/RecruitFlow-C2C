@@ -1,5 +1,5 @@
-import { useEffect,useState } from 'react';
-import WorkspaceShell from './WorkspaceShell';
+import { lazy,Suspense,useEffect,useState } from 'react';
+const WorkspaceShell=lazy(()=>import('./WorkspaceShell'));
 import { getCapabilities,getSession,enterDemo,logout,type Capabilities,type Session } from '../lib/api/auth';
 
 export default function App(){
@@ -33,5 +33,5 @@ export default function App(){
       </>}
       <p className="muted">Sign-in does not provide access to LinkedIn post search. Demo uses synthetic records only.</p></div></section>
   </main>;
-  return <WorkspaceShell key={session.workspaceId} session={session} capabilities={caps} busy={busy} error={error} onLogout={signOut} onSessionExpired={()=>{setSession(null);setError('Session expired. Please sign in again.');window.history.replaceState(null,'','/login');}}/>;
+  return <Suspense fallback={<main className="state-box" role="status">Loading workspace…</main>}><WorkspaceShell key={session.workspaceId} session={session} capabilities={caps} busy={busy} error={error} onLogout={signOut} onSessionExpired={()=>{setSession(null);setError('Session expired. Please sign in again.');window.history.replaceState(null,'','/login');}}/></Suspense>;
 }

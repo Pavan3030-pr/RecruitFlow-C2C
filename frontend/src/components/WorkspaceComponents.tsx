@@ -10,5 +10,5 @@ export function Pill({value}:{value:string}){
  return <span className={'state-pill '+tone}>{value.replaceAll('_',' ')}</span>;
 }
 export function DataTable({caption,columns,rows}:{caption:string;columns:string[];rows:{id:string;cells:ReactNode[]}[]}){
- return <div className="data-table-wrap" tabIndex={0} aria-label={caption+' table scroll region'}><table className="data-table"><caption>{caption}</caption><thead><tr>{columns.map(c=><th scope="col" key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{r.cells.map((c,i)=><td key={i}>{c}</td>)}</tr>)}</tbody></table></div>;
+ return <div className="data-table-wrap" role="region" tabIndex={0} aria-label={caption+' table scroll region'}><table className="data-table"><caption>{caption}</caption><thead><tr>{columns.map(c=><th scope="col" key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{r.cells.map((c,i)=><td key={i}>{c}</td>)}</tr>)}</tbody></table></div>;
 }

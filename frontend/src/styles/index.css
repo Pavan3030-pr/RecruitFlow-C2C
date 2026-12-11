@@ -167,3 +167,23 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .skill-chips{display:flex;flex-wrap:wrap;gap:6px}
 .audit-ref{font:11px ui-monospace,monospace;overflow-wrap:anywhere}
 @media(max-width:1023px){.operations-grid{grid-template-columns:1fr}}
+
+/* M21 reflow, focus and text zoom */
+.field input,.field select,.field textarea{border-color:#918879}
+.secondary-action,.keyword-button{border-color:#918879}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.app-content:focus{outline:none}
+.panel,.page-head>div,.operations-form,.outreach-form>*,.filter-grid>*,.search-grid>*,.setting-row>*{min-width:0}
+.page-head,.section-head,.card-actions,.setting-row,.state-box,.job-card{overflow-wrap:anywhere}
+.data-table-wrap{min-width:0}
+.check-field{min-height:44px;align-items:center;cursor:pointer}
+.check-field input{margin:0 2px}
+@media(max-width:480px){
+ .run-summary div{min-width:0;overflow-wrap:anywhere}
+ .job-card dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .page-body .panel{padding:14px}
+ .funnel-row{grid-template-columns:minmax(65px,100px) minmax(0,1fr) auto}
+ .state-box{padding:14px}
+ .card-actions>*{max-width:100%;white-space:normal}
+ .contact-toolbar>*{min-width:0}
+}
