@@ -33,7 +33,7 @@ jobs:
         run: node scripts/e2e/record-assessment.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: RecruitFlow-C2C-Assessment-Video
+          name: RecruitFlow-C2C-Indian-English-Video
           path: artifacts/assessment-video/
           if-no-files-found: error
           retention-days: 14

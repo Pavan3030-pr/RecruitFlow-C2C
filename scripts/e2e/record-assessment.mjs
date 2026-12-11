@@ -33,8 +33,8 @@ async function enabled(l){await visible(l);await p.waitForFunction(el=>!el.disab
 async function option(label){const l=p.getByRole('combobox',{name:label,exact:true});await l.locator('option').nth(1).waitFor({state:'attached'});await l.scrollIntoViewIfNeeded();await l.selectOption({index:1});await wait(450);}
 async function api(url){const r=await ctx.request.get(base+'/api/v1'+url);assert.equal(r.status(),200);return r.json();}
 async function chapter(text,fn){
- const name='voice-'+String(timeline.length).padStart(2,'0')+'.wav';const file=path.join(raw,name);
- execFileSync('espeak-ng',['-v','en-us','-s','155','-p','46','-w',file,text]);
+ const name='indian-voice-'+String(timeline.length).padStart(2,'0')+'.wav';const file=path.join(raw,name);
+ execFileSync('espeak-ng',['-v','en-in+m3','-s','150','-p','46','-w',file,text]);
  const seconds=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',file],{encoding:'utf8'}).trim());
  const offset=Date.now()-start;timeline.push({file,offset,text,seconds});
  console.log('CHAPTER',timeline.length,text);await fn();await wait(Math.max(1000,offset+seconds*1000+1200-(Date.now()-start)));
@@ -82,7 +82,7 @@ try{
  const args=['-y','-i',source];for(const t of timeline)args.push('-i',t.file);
  const filters=timeline.map((t,i)=>'['+(i+1)+':a]adelay='+Math.round(t.offset)+':all=1[a'+i+']');
  filters.push(timeline.map((_,i)=>'[a'+i+']').join('')+'amix=inputs='+timeline.length+':duration=longest:normalize=0,alimiter=limit=0.95,apad[audio]');
- execFileSync('ffmpeg',[...args,'-filter_complex',filters.join(';'),'-map','0:v:0','-map','[audio]','-c:v','libx264','-preset','fast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k','-movflags','+faststart','-shortest',path.join(output,'RecruitFlow-C2C-Assessment.mp4')],{stdio:'inherit'});
- execFileSync('ffprobe',['-v','error','-show_entries','format=duration,size:stream=codec_name,width,height','-of','json',path.join(output,'RecruitFlow-C2C-Assessment.mp4')],{stdio:'inherit'});
+ execFileSync('ffmpeg',[...args,'-filter_complex',filters.join(';'),'-map','0:v:0','-map','[audio]','-c:v','libx264','-preset','fast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k','-movflags','+faststart','-shortest',path.join(output,'RecruitFlow-C2C-Indian-English.mp4')],{stdio:'inherit'});
+ execFileSync('ffprobe',['-v','error','-show_entries','format=duration,size:stream=codec_name,width,height','-of','json',path.join(output,'RecruitFlow-C2C-Indian-English.mp4')],{stdio:'inherit'});
  console.log('RECORDING VERIFIED: all asserted results passed; MP4 with narration generated');
 }catch(e){await p.screenshot({path:path.join(raw,'failed.png'),fullPage:true}).catch(()=>{});await ctx.close().catch(()=>{});await browser.close().catch(()=>{});throw e;}
