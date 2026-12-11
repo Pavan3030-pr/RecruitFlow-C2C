@@ -19,10 +19,8 @@ public class IdentityService {
     public WorkspacePrincipal createDemo() {
         if (!settings.demoEnabled || !settings.mode.equals("DEMO")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         UUID user = UUID.randomUUID(), workspace = UUID.randomUUID();
-        jdbc.update("INSERT INTO workspaces(id,name,mode) VALUES (?, ?, 'DEMO')", workspace, "Assessment workspace");
-        jdbc.update("INSERT INTO users(id,issuer,subject,display_name) VALUES (?, ?, ?, ?)", user, "urn:recruitflow:demo", user.toString(), "Demo operator");
-        jdbc.update("INSERT INTO memberships(workspace_id,user_id,role) VALUES (?, ?, 'OPERATOR')", workspace, user);
-        jdbc.queryForObject("SELECT seed_demo_outreach(?)", Boolean.class, workspace);
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT provision_demo_workspace(?,?)",Boolean.class,workspace,user)))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Demo workspace capacity reached");
         return new WorkspacePrincipal(user, workspace, "Demo operator", "OPERATOR", "DEMO");
     }
 
