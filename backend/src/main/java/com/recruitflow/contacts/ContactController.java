@@ -17,8 +17,8 @@ public class ContactController {
     public record Suppression(String reason){}
     @GetMapping("/contacts")
     public ResponseEntity<ContactService.Page> list(Authentication auth,@RequestParam(required=false) UUID jobId,
-        @RequestParam(required=false) String reviewState,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="25") int limit){
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(contacts.list(identities.requireCurrent(auth),jobId,reviewState,cursor,limit));
+        @RequestParam(required=false) String reviewState,@RequestParam(required=false) String effectiveState,@RequestParam(required=false) String keyword,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="25") int limit){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(contacts.list(identities.requireCurrent(auth),jobId,reviewState,effectiveState,keyword,cursor,limit));
     }
     @PostMapping("/jobs/{jobId}/contacts/{contactId}/review")
     public ResponseEntity<ContactService.Contact> review(Authentication auth,@PathVariable UUID jobId,@PathVariable UUID contactId,@RequestBody Review review){

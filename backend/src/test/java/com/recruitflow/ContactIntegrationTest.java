@@ -66,4 +66,24 @@ class ContactIntegrationTest {
         jdbc.update("UPDATE jobs SET published_at=CURRENT_TIMESTAMP-INTERVAL '25 hours' WHERE workspace_id=? AND id=?",p.workspaceId(),a.jobId());
         assertThatThrownBy(()->contacts.review(p,a.jobId(),a.contactId(),"APPROVED",fresh.version(),"Expired")).isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(422));
     }
+
+    @Test void effectiveFiltersAreScopedAndSuppressionWins(){
+        var p=identity.createDemo();var other=identity.createDemo();
+        discovery.discover(p,"DEMO","Java Developer",50);
+        var page=contacts.list(p,null,null,"PENDING","RECRUITING",null,1);
+        assertThat(page.items()).hasSize(1);assertThat(page.nextCursor()).isNotNull();
+        var second=contacts.list(p,null,null,"PENDING","recruiting",page.nextCursor(),1);
+        assertThat(second.items()).hasSize(1);
+        assertThat(second.items().getFirst().associationId()).isNotEqualTo(page.items().getFirst().associationId());
+        assertThatThrownBy(()->contacts.list(p,null,null,"APPROVED","recruiting",page.nextCursor(),1)).isInstanceOf(ResponseStatusException.class);
+        assertThat(contacts.list(other,null,null,"PENDING","recruiting",null,25).items()).isEmpty();
+        assertThat(contacts.list(p,null,null,null,"%",null,25).items()).isEmpty();
+        var c=page.items().getFirst();
+        contacts.review(p,c.jobId(),c.contactId(),"APPROVED",c.version(),"Verified");
+        assertThat(contacts.list(p,null,null,"APPROVED",null,null,25).items()).hasSize(1);
+        contacts.suppress(p,c.contactId(),"Synthetic opt out");
+        var suppressed=contacts.list(p,null,null,"SUPPRESSED",null,null,25).items();
+        assertThat(suppressed).hasSize(2).allMatch(x->"Synthetic opt out".equals(x.suppressionReason()));
+        assertThat(contacts.list(p,null,null,"APPROVED",null,null,25).items()).isEmpty();
+    }
 }

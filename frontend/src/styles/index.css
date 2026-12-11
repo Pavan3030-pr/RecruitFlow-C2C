@@ -127,3 +127,19 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .contact-evidence h3{font-size:15px;margin:0;font-weight:650}
 @media(max-width:1023px){.evidence-split{grid-template-columns:1fr}.search-grid,.filter-grid{grid-template-columns:1fr 1fr}.search-grid>.field,.filter-grid>.field:first-child{grid-column:1/-1}}
 @media(max-width:767px){.discovery-table{display:none}.job-cards{display:grid;gap:10px}.search-grid,.filter-grid{grid-template-columns:1fr}.search-grid>.field,.filter-grid>.field:first-child{grid-column:auto}.run-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.search-grid button,.filter-grid button{width:100%}.evidence-grid{grid-template-columns:1fr}}
+
+/* M16 — contacts queue and explicit review controls */
+.contact-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.contact-selection{display:grid;gap:14px;min-width:0}
+.contact-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.contact-detail-grid>div{min-width:0}
+.contact-detail-grid dl{margin:0}
+.contact-detail-grid dt{font-size:12px;color:var(--muted)}
+.contact-detail-grid dd{margin:0 0 12px;font-size:14px;overflow-wrap:anywhere}
+.contact-confirm{border:1px solid var(--error);background:var(--error-soft);padding:14px;border-radius:6px;display:grid;gap:10px}
+.contact-confirm .field{color:var(--error)}
+.danger-action{background:var(--error);color:var(--surface)}
+.check-field{display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:600;line-height:1.5}
+.check-field input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.contact-cards{display:none}
+@media(max-width:767px){.contact-table{display:none}.contact-cards{display:grid;gap:12px}.contact-detail-grid{grid-template-columns:1fr}.contact-toolbar>*{flex:1}.contact-confirm button{width:100%}}

@@ -4,7 +4,7 @@ export type Decision=typeof decisions[number];
 export type Job={id:string;source:string;externalId:string;sourceUrl:string|null;title:string;description:string;publishedAt:string|null;country:string|null;region:string|null;contractEvidence:string;decision:string;sourceMode:string;reasons:string[];evaluatedAt:string;contactCaptureState:string};
 export type JobPage={items:Job[];nextCursor:string|null;asOf:string};
 export type Run={id:string;status:string;source:string;clockAt:string;counts:Record<string,number>;errorCode:string|null};
-export type Contact={associationId:string;jobId:string;contactId:string;email:string;name:string;role:string;sourceUrl:string;permitted:boolean;active:boolean;reviewState:string;effectiveState:string;suppressed:boolean;version:number;reviewReason:string|null;jobTitle:string;sourceMode:string};
+export type Contact={associationId:string;jobId:string;contactId:string;email:string;name:string;role:string;sourceUrl:string;permitted:boolean;active:boolean;reviewState:string;effectiveState:string;suppressed:boolean;version:number;reviewReason:string|null;jobTitle:string;sourceMode:string;suppressionReason?:string|null};
 export const countKeys=['processed','eligible','review','rejected','pending'] as const;
 export function jobIdFromPath(path:string):string|null{
  const match=path.match(/^\/jobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i);return match?.[1]??null;
