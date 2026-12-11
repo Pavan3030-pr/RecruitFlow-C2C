@@ -25,16 +25,19 @@ public class IdentityService {
         return new WorkspacePrincipal(user, workspace, "Demo operator", "OPERATOR", "DEMO");
     }
 
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(IdentityService.class);
+    private static boolean linkedInIssuer(String issuer){return "https://www.linkedin.com".equals(issuer)||"https://www.linkedin.com/oauth".equals(issuer);}
+
     @Transactional(readOnly = true)
     public WorkspacePrincipal authorizedLinkedIn(String issuer, String subject) {
-        if (!settings.linkedinEnabled || !"https://www.linkedin.com".equals(issuer) || subject == null || subject.isBlank())
+        if (!settings.linkedinEnabled || !linkedInIssuer(issuer) || subject == null || subject.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         List<WorkspacePrincipal> matches = jdbc.query("""
             SELECT u.id AS user_id,w.id AS workspace_id,u.display_name,m.role,w.mode
             FROM users u JOIN memberships m ON m.user_id=u.id JOIN workspaces w ON w.id=m.workspace_id
             WHERE u.issuer=? AND u.subject=? AND w.mode='AUTHORIZED_TEST'
             """, (rs, n) -> new WorkspacePrincipal(rs.getObject("user_id",UUID.class),rs.getObject("workspace_id",UUID.class),
-                rs.getString("display_name"),rs.getString("role"),rs.getString("mode")), issuer,subject);
+                rs.getString("display_name"),rs.getString("role"),rs.getString("mode")), "https://www.linkedin.com",subject);
         if (matches.size()!=1) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return matches.getFirst();
     }
@@ -47,12 +50,12 @@ public class IdentityService {
     @Transactional
     public WorkspacePrincipal assessmentLinkedIn(String issuer,String subject,String email,Boolean verified) {
         if(!"ASSESSMENT".equals(settings.mode))return authorizedLinkedIn(issuer,subject);
-        if(!settings.linkedinEnabled||!"https://www.linkedin.com".equals(issuer)||subject==null||subject.isBlank()||subject.length()>255||
+        if(!settings.linkedinEnabled||!linkedInIssuer(issuer)||subject==null||subject.isBlank()||subject.length()>255||
             !Boolean.TRUE.equals(verified)||ownerEmail==null||ownerEmail.isBlank()||
             email==null||!ownerEmail.strip().equalsIgnoreCase(email.strip()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            {LOG.warn("Owner enrollment rejected: verified_email_present={} email_verified={} owner_email_configured={} email_match={}",email!=null,Boolean.TRUE.equals(verified),ownerEmail!=null&&!ownerEmail.isBlank(),email!=null&&ownerEmail!=null&&ownerEmail.strip().equalsIgnoreCase(email.strip()));throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT claim_assessment_owner(?)",Boolean.class,subject)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            {LOG.warn("Owner enrollment rejected: subject binding conflict");throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
         var p=authorizedLinkedIn(issuer,subject);
         if(!p.workspaceId().equals(UUID.fromString("7cd78218-50a9-4794-965a-15cd507f2e44"))||!"OWNER".equals(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return p;

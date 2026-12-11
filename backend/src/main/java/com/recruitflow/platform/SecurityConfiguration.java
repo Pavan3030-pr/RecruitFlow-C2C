@@ -23,6 +23,7 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 @Configuration
 public class SecurityConfiguration {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(SecurityConfiguration.class);
     @Bean SecurityContextRepository securityContexts() { return new HttpSessionSecurityContextRepository(); }
     @Bean CsrfTokenRepository csrfTokens() { return new HttpSessionCsrfTokenRepository(); }
 
@@ -68,12 +69,15 @@ public class SecurityConfiguration {
                         login.establish(principal,req,res);
                         res.sendRedirect("/?auth=success");
                     } catch (RuntimeException ex) {
+                        LOG.warn("LinkedIn callback enrollment failed: {}",ex.getClass().getSimpleName());
                         SecurityContextHolder.clearContext();
                         var session=req.getSession(false); if(session!=null) session.invalidate();
                         res.sendRedirect("/?auth=denied");
                     } finally { clients.removeAuthorizedClient("linkedin",auth.getName()); }
                 })
                 .failureHandler((req,res,error) -> {
+                    String code=error instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException o?o.getError().getErrorCode():"other";
+                    LOG.warn("LinkedIn OAuth callback rejected: {}",java.util.Set.of("invalid_id_token","invalid_nonce","invalid_state_parameter","authorization_request_not_found","invalid_token_response","invalid_user_info_response","access_denied","invalid_client","invalid_grant","invalid_request").contains(code)?code:"other");
                     SecurityContextHolder.clearContext();
                     var session=req.getSession(false); if(session!=null) session.invalidate();
                     res.sendRedirect("/?auth=denied");

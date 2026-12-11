@@ -25,11 +25,33 @@ public class LinkedInConfiguration {
             .authorizationUri("https://www.linkedin.com/oauth/v2/authorization")
             .tokenUri("https://www.linkedin.com/oauth/v2/accessToken")
             .jwkSetUri("https://www.linkedin.com/oauth/openid/jwks")
-            .issuerUri("https://www.linkedin.com")
+            .issuerUri("https://www.linkedin.com/oauth")
             .userInfoUri("https://api.linkedin.com/v2/userinfo")
             .userNameAttributeName("sub")
             .clientName("LinkedIn").build();
         return new InMemoryClientRegistrationRepository(registration);
+    }
+    // Both exact LinkedIn issuer identifiers are documented; retain full OIDC and signature checks.
+    @Bean
+    org.springframework.security.oauth2.jwt.JwtDecoderFactory<ClientRegistration> linkedInDecoderFactory() {
+        var factory=new org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenDecoderFactory();
+        factory.setJwtValidatorFactory(registration -> {
+            var current=org.springframework.security.oauth2.jwt.JwtValidators.createDefaultWithValidators(
+                new org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenValidator(registration));
+            if(!"linkedin".equals(registration.getRegistrationId()))return current;
+            var legacy=org.springframework.security.oauth2.jwt.JwtValidators.createDefaultWithValidators(
+                new org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenValidator(
+                    ClientRegistration.withClientRegistration(registration).issuerUri("https://www.linkedin.com").build()));
+            var metadata=org.springframework.security.oauth2.jwt.JwtValidators.createDefaultWithValidators(
+                new org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenValidator(
+                    ClientRegistration.withClientRegistration(registration).issuerUri("https://www.linkedin.com/oauth").build()));
+            return token -> {
+                String issuer=token.getClaimAsString("iss");
+                return "https://www.linkedin.com".equals(issuer)?legacy.validate(token):
+                    "https://www.linkedin.com/oauth".equals(issuer)?metadata.validate(token):current.validate(token);
+            };
+        });
+        return factory;
     }
     @Bean
     OAuth2AuthorizedClientService linkedInClients(ClientRegistrationRepository registrations) {

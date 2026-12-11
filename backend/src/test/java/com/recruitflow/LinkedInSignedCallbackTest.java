@@ -85,8 +85,8 @@ class LinkedInSignedCallbackTest {
             return new InMemoryClientRegistrationRepository(registration);
         }
     }
-    String sign(String subject,String nonce,String audience,Instant expiry)throws Exception{
-        var claims=new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience(audience)
+    String sign(String subject,String nonce,String audience,Instant expiry,String issuer)throws Exception{
+        var claims=new JWTClaimsSet.Builder().issuer(issuer).subject(subject).audience(audience)
             .issueTime(Date.from(Instant.now().minusSeconds(5))).expirationTime(Date.from(expiry))
             .claim("nonce",nonce).claim("name","Synthetic operator").build();
         var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(),claims);
@@ -110,14 +110,15 @@ class LinkedInSignedCallbackTest {
         jdbc.update("INSERT INTO workspaces(id,name,mode) VALUES(?,?,?)",wid,"Authorized test","AUTHORIZED_TEST");
         jdbc.update("INSERT INTO memberships(workspace_id,user_id,role) VALUES(?,?,?)",wid,uid,role);
     }
-    void callback(String subject,boolean badNonce,String audience,Instant expiry,boolean success)throws Exception{
+    void callback(String subject,boolean badNonce,String audience,Instant expiry,boolean success)throws Exception{callback(subject,badNonce,audience,expiry,success,ISSUER);}
+    void callback(String subject,boolean badNonce,String audience,Instant expiry,boolean success,String issuer)throws Exception{
         try(var browser=browser()){
             var authorization=get(browser,"/oauth2/authorization/linkedin");
             assertThat(authorization.statusCode()).isEqualTo(302);
             var params=parameters(authorization.headers().firstValue("location").orElseThrow());
             assertThat(params.get("state")).isNotBlank();
             assertThat(params.get("nonce")).isNotBlank();
-            TOKEN.set(sign(subject,badNonce?"wrong-nonce":params.get("nonce"),audience,expiry));
+            TOKEN.set(sign(subject,badNonce?"wrong-nonce":params.get("nonce"),audience,expiry,issuer));
             var callback=get(browser,"/login/oauth2/code/linkedin?code=synthetic-code&state="+URLEncoder.encode(params.get("state"),StandardCharsets.UTF_8));
             assertThat(callback.statusCode()).isEqualTo(302);
             assertThat(callback.headers().firstValue("location").orElseThrow()).endsWith(success?"/?auth=success":"/?auth=denied");
@@ -130,6 +131,9 @@ class LinkedInSignedCallbackTest {
         String subject=UUID.randomUUID().toString();provision(subject,"REVIEWER");
         Instant future=Instant.now().plusSeconds(300);
         callback(subject,false,"mock-client",future,true);
+        callback(subject,false,"mock-client",future,true,"https://www.linkedin.com/oauth");
+        callback(subject,false,"mock-client",future,false,"https://untrusted.example.org");
+        callback(subject,false,"wrong-audience",future,false,"https://www.linkedin.com/oauth");
         callback(subject,true,"mock-client",future,false);
         callback(subject,false,"wrong-audience",future,false);
         callback(subject,false,"mock-client",Instant.now().minusSeconds(300),false);
