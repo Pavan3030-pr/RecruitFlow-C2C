@@ -105,6 +105,7 @@ jobs:
           curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/demo" | jq -e '.workspaceMode == "DEMO" and .role == "OPERATOR"'
           curl -fsS -b "$jar" "$base/api/v1/session" | jq -e '.workspaceMode == "DEMO"'
           curl -fsS -b "$jar" "$base/api/v1/candidates" | jq -e '.items | length == 1 and .[0].synthetic == true and .[0].consentState == "GRANTED"'
+          curl -fsS -b "$jar" "$base/api/v1/analytics/summary" | jq -e '.mode == "DEMO" and .jobs.total == 0 and .messages.simulated == 0'
           csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
           curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/logout"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$base/api/v1/session")" = 401
