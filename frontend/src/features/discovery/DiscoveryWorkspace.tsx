@@ -10,6 +10,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
  const [cursor,setCursor]=useState<string|null>(null),[history,setHistory]=useState<(string|null)[]>([]),[page,setPage]=useState<JobPage|null>(null),[revision,setRevision]=useState(0);
  const [loading,setLoading]=useState(true),[running,setRunning]=useState(false),[error,setError]=useState(''),[runError,setRunError]=useState(''),[runs,setRuns]=useState<{keyword:string;run:Run}[]>([]),[progress,setProgress]=useState('');
  const mutation=useRef<AbortController|null>(null);
+ const [importText,setImportText]=useState(''),[permission,setPermission]=useState(false),[importBusy,setImportBusy]=useState(false),[importNotice,setImportNotice]=useState('');
  const source=session.workspaceMode==='DEMO'?'DEMO':'APPROVED';
  const canRun=session.role!=='REVIEWER'&&(source==='DEMO'||capabilities?.linkedinPostSearch===true);
  useEffect(()=>()=>mutation.current?.abort(),[]);
@@ -35,6 +36,18 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
   }catch(e){if(!c.signal.aborted){if(e instanceof ApiError&&e.status===401)onExpired();else setRunError('Search could not be confirmed. Refresh stored results before retrying. No automatic retry was made.');}}
   finally{if(!c.signal.aborted){setRunning(false);setProgress('');setFilter('');setDecision('');apply('','');}mutation.current=null;}
  }
+ async function importRecords(){
+  if(importBusy||!permission||session.workspaceMode!=='AUTHORIZED_TEST'||session.role!=='OWNER')return;
+  setImportNotice('');let records:unknown;
+  try{records=JSON.parse(importText);if(!Array.isArray(records)||records.length===0||records.length>50)throw Error('Invalid records');}
+  catch{setImportNotice('Provide a valid JSON array containing 1–50 source-authorized records.');return;}
+  setImportBusy(true);
+  try{
+   const run=await request<Run>('/api/v1/discovery/import',{method:'POST',body:{permissionConfirmed:true,records}});
+   setRuns([{keyword:'Authorized record import',run}]);setImportNotice('Import recorded. Review source evidence and eligibility before using contacts.');setImportText('');setPermission(false);apply('','');
+  }catch(e){if(e instanceof ApiError&&e.status===401)onExpired();else setImportNotice('Import rejected or unavailable. Check source permission and the record format; no automatic retry.');}
+  finally{setImportBusy(false);}
+ }
  function reset(){setKeyword('Java Developer');setFilter('');setDecision('');apply('','')}
  const items=page?.items??[];
  return <>
@@ -52,6 +65,13 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
    {runs.map(({keyword,run})=><div className="dashboard-note" key={run.id}><div className="section-head"><strong>{keyword}</strong><Pill value={run.status}/></div><div className="run-summary">{countKeys.map(k=><div key={k}><span className="small">{k}</span><strong>{run.counts[k]??0}</strong></div>)}</div>{run.errorCode&&<p className="small">{run.errorCode}</p>}</div>)}
    {runs.length>1&&<p className="small">Individual run counts may overlap; the stored inventory deduplicates jobs.</p>}
   </Panel>
+  {session.workspaceMode==='AUTHORIZED_TEST'&&session.role==='OWNER'&&<Panel title="Import authorized job records">
+   <p className="small">Import a JSON export you are permitted to process. This is not automated LinkedIn search. Use the original publication timestamp and source URL; include only explicitly published application contacts with permission for this purpose.</p>
+   <label className="field">Authorized JSON records<textarea rows={8} maxLength={180000} value={importText} onChange={e=>setImportText(e.target.value)} disabled={importBusy} placeholder='[{"externalId":"source-id","sourceUrl":"https://your-approved-source.org/job","title":"Java Developer","description":"Original job text","publishedAt":"2026-12-11T06:00:00Z","country":"US","region":"Dallas, TX","contractEvidence":"C2C","applicationContacts":[]}]'/></label>
+   <label className="check-field"><input type="checkbox" checked={permission} onChange={e=>setPermission(e.target.checked)} disabled={importBusy}/>I have authorization to process these source records and any included application contacts.</label>
+   <button type="button" disabled={!permission||!importText.trim()||importBusy} onClick={()=>void importRecords()}>{importBusy?'Importing…':'Import authorized records'}</button>
+   {importNotice&&<p role="status">{importNotice}</p>}
+  </Panel>}
   <Panel title="Discovered opportunities" action={<button className="secondary-action" disabled={loading||running} onClick={()=>setRevision(n=>n+1)}>Refresh</button>}>
    <form className="filter-grid" onSubmit={e=>{e.preventDefault();apply(filter,decision)}}>
     <label className="field">Filter stored records<input maxLength={120} value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Role, contract or keyword"/></label>

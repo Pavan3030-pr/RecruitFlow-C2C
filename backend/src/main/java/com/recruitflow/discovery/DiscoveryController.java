@@ -21,6 +21,12 @@ public class DiscoveryController {
         var run=discovery.discover(principal,request.source(),request.keyword(),request.limit()==null?50:request.limit());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(run);
     }
+    public record ApprovedImport(Boolean permissionConfirmed,java.util.List<JobSourcePort.SourcePost> records){}
+    @PostMapping("/discovery/import")
+    public ResponseEntity<DiscoveryService.Run> importApproved(Authentication auth,@RequestBody ApprovedImport request){
+        var result=discovery.importApproved(identity.requireCurrent(auth),request.permissionConfirmed(),request.records());
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(result);
+    }
     @GetMapping("/discovery/runs/{id}")
     public ResponseEntity<DiscoveryService.Run> run(Authentication auth,@PathVariable UUID id){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(discovery.readRun(identity.requireCurrent(auth),id));}
     @GetMapping("/jobs/{id}")

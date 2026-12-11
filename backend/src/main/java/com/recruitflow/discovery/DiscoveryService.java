@@ -70,6 +70,31 @@ public class DiscoveryService {
         List<JobSourcePort.SourcePost> records;
         try{records=provider.search(keyword.trim(),limit,now);if(records==null||records.size()>limit)throw new IllegalStateException("Invalid provider result");}
         catch(RuntimeException e){finish(p,run,"FAILED","SOURCE_UNAVAILABLE");return readRun(p,run);}
+        return persist(p,source,run,now,records);
+    }
+    /** Import only source-authorized records into an enrolled, non-public workspace. */
+    @Transactional
+    public Run importApproved(WorkspacePrincipal p,Boolean permissionConfirmed,List<JobSourcePort.SourcePost> records){
+        if(!"AUTHORIZED_TEST".equals(p.workspaceMode())||!"OWNER".equals(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(!Boolean.TRUE.equals(permissionConfirmed)||records==null||records.isEmpty()||records.size()>50)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Source permission and 1–50 records required");
+        Set<String> ids=new HashSet<>();
+        for(var post:records){
+            if(!valid(post)||post.sourceUrl()==null||post.publishedAt()==null||!ids.add(post.externalId()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Each record requires unique source ID, HTTPS evidence and publication time");
+            var uri=java.net.URI.create(post.sourceUrl());
+            String host=uri.getHost().toLowerCase(Locale.ROOT);
+            if(host.equals("localhost")||host.endsWith(".invalid")||host.endsWith(".test")||host.endsWith(".example")||host.equals("example.com")||host.endsWith(".example.com"))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Synthetic source not permitted in authorized import");
+        }
+        jdbc.queryForObject("SELECT id FROM workspaces WHERE id=? FOR UPDATE",UUID.class,p.workspaceId());
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.workspace_id=? AND m.user_id=? AND m.role='OWNER' AND w.mode='AUTHORIZED_TEST')",Boolean.class,p.workspaceId(),p.userId())))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        Instant now=clock.instant();UUID run=UUID.randomUUID();
+        jdbc.update("INSERT INTO discovery_runs(id,workspace_id,actor_id,source,query,clock_at,status) VALUES(?,?,?,'APPROVED','Authorized record import',?,'RUNNING')",run,p.workspaceId(),p.userId(),utc(now));
+        return persist(p,"APPROVED",run,now,records);
+    }
+    private Run persist(WorkspacePrincipal p,String source,UUID run,Instant now,List<JobSourcePort.SourcePost> records){
         int invalid=0;
         for(var post:records){
             if(!valid(post)){invalid++;continue;}

@@ -47,12 +47,38 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/oauth2/authorization/linkedin",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/login/oauth2/code/linkedin",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
       "source": "/api/:path*",
       "destination": "https://recruitflow-c2c-backend.onrender.com/api/:path*"
+    },
+    {
+      "source": "/oauth2/authorization/linkedin",
+      "destination": "https://recruitflow-c2c-backend.onrender.com/oauth2/authorization/linkedin"
+    },
+    {
+      "source": "/login/oauth2/code/linkedin",
+      "destination": "https://recruitflow-c2c-backend.onrender.com/login/oauth2/code/linkedin"
     },
     {
       "source": "/login",
