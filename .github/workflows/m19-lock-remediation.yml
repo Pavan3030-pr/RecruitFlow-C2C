@@ -1,0 +1,43 @@
+name: M19 Vite lockfile remediation
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  generate-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Generate authoritative patched lockfile
+        working-directory: frontend
+        run: |
+          cp package-lock.json /tmp/recruitflow-old-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact vite@8.2.4
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const old=JSON.parse(fs.readFileSync('/tmp/recruitflow-old-lock.json','utf8'));
+          const next=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const delta={packages:{},removed:[]};
+          for(const [k,v] of Object.entries(next.packages))if(JSON.stringify(old.packages[k])!==JSON.stringify(v))delta.packages[k]=v;
+          for(const k of Object.keys(old.packages))if(!(k in next.packages))delta.removed.push(k);
+          console.log('LOCK_DELTA '+JSON.stringify(delta));
+          JS
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-vite-lock
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
