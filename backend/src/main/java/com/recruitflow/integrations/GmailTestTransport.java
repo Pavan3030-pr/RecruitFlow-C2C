@@ -64,6 +64,8 @@ public class GmailTestTransport {
     }
     public Accepted send(UUID attempt){
         String token=token();
+        var profile=response(HttpRequest.newBuilder(URI.create("https://gmail.googleapis.com/gmail/v1/users/me/profile")).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).GET().build());
+        if(ContactEmail.canonical(profile.path("emailAddress").asText("")).filter(sender::equals).isEmpty())throw new IllegalStateException("Configured sender does not match authorized mailbox");
         String body=json.writeValueAsString(Map.of("raw",rawMessage(sender,recipient,attempt)));
         var r=response(HttpRequest.newBuilder(URI.create("https://gmail.googleapis.com/gmail/v1/users/me/messages/send")).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+token).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build());
         return new Accepted(validId(r.path("id").asText("")),validId(r.path("threadId").asText("")));

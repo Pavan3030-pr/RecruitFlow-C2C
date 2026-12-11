@@ -27,6 +27,15 @@ public class DiscoveryController {
         var result=discovery.importApproved(identity.requireCurrent(auth),request.permissionConfirmed(),request.records());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(result);
     }
+    public record TextImport(String externalId,String sourceUrl,String title,String description,java.time.Instant publishedAt,String country,String region,String contractEvidence,Boolean permissionConfirmed,Boolean contactExtractionPermitted){}
+    @PostMapping("/discovery/import-text")
+    public ResponseEntity<DiscoveryService.Run> importText(Authentication auth,@RequestBody TextImport request){
+        var principal=identity.requireCurrent(auth);
+        if(!"AUTHORIZED_TEST".equals(principal.workspaceMode())||!"OWNER".equals(principal.role()))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN);
+        var contacts=Boolean.TRUE.equals(request.contactExtractionPermitted())&&Boolean.TRUE.equals(request.permissionConfirmed())?ApplicationContactExtractor.extract(request.description()):java.util.List.<JobSourcePort.ApplicationContact>of();
+        var record=new JobSourcePort.SourcePost(request.externalId(),request.sourceUrl(),request.title(),request.description(),request.publishedAt(),request.country(),request.region(),request.contractEvidence(),contacts);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(discovery.importApproved(principal,request.permissionConfirmed(),java.util.List.of(record)));
+    }
     @GetMapping("/discovery/runs/{id}")
     public ResponseEntity<DiscoveryService.Run> run(Authentication auth,@PathVariable UUID id){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(discovery.readRun(identity.requireCurrent(auth),id));}
     @GetMapping("/jobs/{id}")

@@ -12,6 +12,9 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
  const [loading,setLoading]=useState(true),[running,setRunning]=useState(false),[error,setError]=useState(''),[runError,setRunError]=useState(''),[runs,setRuns]=useState<{keyword:string;run:Run}[]>([]),[progress,setProgress]=useState('');
  const mutation=useRef<AbortController|null>(null);
  const [importText,setImportText]=useState(''),[permission,setPermission]=useState(false),[importBusy,setImportBusy]=useState(false),[importNotice,setImportNotice]=useState('');
+ const [single,setSingle]=useState({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'US',region:'',contractEvidence:''});
+ const [singlePermission,setSinglePermission]=useState(false),[extract,setExtract]=useState(false);
+ const setField=(key:keyof typeof single,value:string)=>setSingle(old=>({...old,[key]:value}));
  const source=session.workspaceMode==='DEMO'?'DEMO':'APPROVED';
  const canRun=session.role!=='REVIEWER'&&(source==='DEMO'||capabilities?.approvedJobSearch===true);
  useEffect(()=>()=>mutation.current?.abort(),[]);
@@ -49,6 +52,18 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
   }catch(e){if(e instanceof ApiError&&e.status===401)onExpired();else setImportNotice('Import rejected or unavailable. Check source permission and the record format; no automatic retry.');}
   finally{setImportBusy(false);}
  }
+ async function importSingle(){
+  if(importBusy||!singlePermission||session.workspaceMode!=='AUTHORIZED_TEST'||session.role!=='OWNER')return;
+  if(!single.externalId.trim()||!single.sourceUrl.trim()||!single.title.trim()||!single.description.trim()||!single.publishedAt)return;
+  setImportBusy(true);setImportNotice('');
+  try{
+   const publishedAt=new Date(single.publishedAt).toISOString();
+   const run=await request<Run>('/api/v1/discovery/import-text',{method:'POST',body:{...single,publishedAt,permissionConfirmed:true,contactExtractionPermitted:extract}});
+   setRuns([{keyword:'Authorized record import',run}]);setImportNotice('Record imported. Inspect eligibility and application-contact evidence before review.');apply('','');
+   setSingle({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'US',region:'',contractEvidence:''});setSinglePermission(false);setExtract(false);
+  }catch(e){if(e instanceof ApiError&&e.status===401)onExpired();else setImportNotice('Import rejected or unavailable. Check original source details.');}
+  finally{setImportBusy(false);}
+ }
  function reset(){setKeyword('Java Developer');setFilter('');setDecision('');apply('','')}
  const items=page?.items??[];
  return <>
@@ -68,10 +83,24 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
   </Panel>
   {session.workspaceMode==='AUTHORIZED_TEST'&&session.role==='OWNER'&&<Panel title="Import authorized job records">
    <p className="small">Import a JSON export you are permitted to process. This is not automated LinkedIn search. Use the original publication timestamp and source URL; include only explicitly published application contacts with permission for this purpose.</p>
+   <form className="operations-form" onSubmit={e=>{e.preventDefault();void importSingle()}}>
+   <h3>Import one authorized post</h3>
+   <label className="field">Source record ID<input required maxLength={160} value={single.externalId} onChange={e=>setField('externalId',e.target.value)}/></label>
+   <label className="field">Original source URL<input required type="url" maxLength={2048} value={single.sourceUrl} onChange={e=>setField('sourceUrl',e.target.value)}/></label>
+   <label className="field">Job title<input required maxLength={250} value={single.title} onChange={e=>setField('title',e.target.value)}/></label>
+   <label className="field">Original publication time (your local timezone)<input required type="datetime-local" value={single.publishedAt} onChange={e=>setField('publishedAt',e.target.value)}/></label>
+   <label className="field">Country code (two letters, blank if unknown)<input maxLength={2} value={single.country} onChange={e=>setField('country',e.target.value.toUpperCase())}/></label>
+   <label className="field">Original location evidence<input maxLength={160} value={single.region} onChange={e=>setField('region',e.target.value)}/></label>
+   <label className="field">Original contract evidence<input maxLength={250} value={single.contractEvidence} onChange={e=>setField('contractEvidence',e.target.value)}/></label>
+   <label className="field">Original post text<textarea required rows={6} maxLength={12000} value={single.description} onChange={e=>setField('description',e.target.value)}/></label>
+   <label className="check-field"><input type="checkbox" checked={singlePermission} onChange={e=>setSinglePermission(e.target.checked)}/>I am authorized to process this exact source record.</label>
+   <label className="check-field"><input type="checkbox" checked={extract} disabled={!singlePermission} onChange={e=>setExtract(e.target.checked)}/>I am also authorized to process the expressly designated application mailbox in the post.</label>
+   <button disabled={importBusy||!singlePermission}>Import post and evaluate</button>
+   </form><details><summary>Advanced JSON import</summary>
    <label className="field">Authorized JSON records<textarea rows={8} maxLength={180000} value={importText} onChange={e=>setImportText(e.target.value)} disabled={importBusy} placeholder='[{"externalId":"source-id","sourceUrl":"https://your-approved-source.org/job","title":"Java Developer","description":"Original job text","publishedAt":"2026-12-11T06:00:00Z","country":"US","region":"Dallas, TX","contractEvidence":"C2C","applicationContacts":[]}]'/></label>
    <label className="check-field"><input type="checkbox" checked={permission} onChange={e=>setPermission(e.target.checked)} disabled={importBusy}/>I have authorization to process these source records and any included application contacts.</label>
    <button type="button" disabled={!permission||!importText.trim()||importBusy} onClick={()=>void importRecords()}>{importBusy?'Importing…':'Import authorized records'}</button>
-   {importNotice&&<p role="status">{importNotice}</p>}
+   </details>{importNotice&&<p role="status">{importNotice}</p>}
   </Panel>}
   <Panel title="Discovered opportunities" action={<button className="secondary-action" disabled={loading||running} onClick={()=>setRevision(n=>n+1)}>Refresh</button>}>
    <form className="filter-grid" onSubmit={e=>{e.preventDefault();apply(filter,decision)}}>
