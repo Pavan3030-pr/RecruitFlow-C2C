@@ -100,6 +100,7 @@ public class CandidateService {
         operator(p);lock(p);var c=read(p,id);checkVersion(c,version);
         // Remove active profile and block future drafts, preserving immutable simulated history.
         jdbc.update("UPDATE candidates SET display_name='Deleted candidate',profile_summary='Deleted synthetic profile',consent_state='REVOKED',deleted_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE workspace_id=? AND id=?",p.workspaceId(),id);
+        jdbc.update("DELETE FROM resumes WHERE workspace_id=? AND candidate_id=?",p.workspaceId(),id);
         event(p,id,"DELETED","Synthetic profile removed; historical simulation retained",c.version()+1);invalidate(p,id);
     }
     @Transactional(readOnly=true)
