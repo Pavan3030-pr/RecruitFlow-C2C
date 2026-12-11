@@ -18,6 +18,7 @@ public class OutreachController {
     private <T> ResponseEntity<T> created(T value){return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(value);}
     @GetMapping("/templates") public ResponseEntity<List<OutreachService.Template>> templates(Authentication a){return ok(outreach.templates(identity.requireCurrent(a)));}
     @PostMapping("/templates") public ResponseEntity<OutreachService.Template> template(Authentication a,@RequestBody NewTemplate r){return created(outreach.createTemplate(identity.requireCurrent(a),r.name(),r.subject(),r.body()));}
+    @GetMapping("/drafts") public ResponseEntity<OutreachService.Page<OutreachService.DraftSummary>> drafts(Authentication a,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="25") int limit){return ok(outreach.drafts(identity.requireCurrent(a),cursor,limit));}
     @PostMapping("/drafts") public ResponseEntity<OutreachService.Draft> create(Authentication a,@RequestBody NewDraft r){return created(outreach.create(identity.requireCurrent(a),r.jobId(),r.contactId(),r.candidateId(),r.templateId()));}
     @GetMapping("/drafts/{id}") public ResponseEntity<OutreachService.Draft> read(Authentication a,@PathVariable UUID id){return ok(outreach.read(identity.requireCurrent(a),id));}
     @PutMapping("/drafts/{id}") public ResponseEntity<OutreachService.Draft> edit(Authentication a,@PathVariable UUID id,@RequestBody Edit r){return ok(outreach.edit(identity.requireCurrent(a),id,r.revision(),r.contentHash(),r.subject(),r.body()));}

@@ -72,4 +72,17 @@ class OutreachIntegrationTest {
         }
         assertThat(outreach.attempts(p,null,25).items()).hasSize(1);
     }
+
+    @Test void draftsListIsScopedAndPaginated(){
+        var f=setup();var a=draft(f);var b=draft(f);
+        var page=outreach.drafts(f.p(),null,1);
+        assertThat(page.items()).hasSize(1);assertThat(page.nextCursor()).isNotNull();
+        var next=outreach.drafts(f.p(),page.nextCursor(),1);
+        assertThat(next.items()).hasSize(1);
+        assertThat(java.util.List.of(page.items().getFirst().id(),next.items().getFirst().id())).containsExactlyInAnyOrder(a.id(),b.id());
+        assertThat(outreach.drafts(identity.createDemo(),null,25).items()).isEmpty();
+        status(400,()->outreach.drafts(f.p(),"invalid",25));
+        outreach.approve(f.p(),a.id(),a.revision(),a.contentHash());
+        assertThat(outreach.drafts(f.p(),null,25).items()).anyMatch(d->d.id().equals(a.id())&&d.state().equals("APPROVED"));
+    }
 }

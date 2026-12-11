@@ -193,4 +193,21 @@ public class OutreachService {
         revision(p,id,1,original.templateId(),e,subject,body);
         return read(p,id);
     }
+    public record DraftSummary(UUID id,String recipient,String subject,String candidateName,int revision,String state,String kind,Instant createdAt){}
+    @Transactional(readOnly=true)
+    public Page<DraftSummary> drafts(WorkspacePrincipal p,String cursor,int limit){
+        if(limit<1||limit>100)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        UUID after=null;
+        if(cursor!=null){try{after=UUID.fromString(cursor);}catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.BAD_REQUEST);}}
+        String sql="""
+            SELECT d.id,d.revision,d.state,d.kind,d.created_at,r.recipient,r.subject,r.candidate_name
+            FROM drafts d JOIN draft_revisions r ON r.workspace_id=d.workspace_id AND r.draft_id=d.id AND r.revision=d.revision
+            WHERE d.workspace_id=?
+            """;
+        org.springframework.jdbc.core.RowMapper<DraftSummary> mapper=(r,n)->new DraftSummary(id(r,"id"),r.getString("recipient"),r.getString("subject"),r.getString("candidate_name"),r.getInt("revision"),r.getString("state"),r.getString("kind"),instant(r,"created_at"));
+        List<DraftSummary> rows=after==null?jdbc.query(sql+" ORDER BY d.id LIMIT ?",mapper,p.workspaceId(),limit+1):
+            jdbc.query(sql+" AND d.id>? ORDER BY d.id LIMIT ?",mapper,p.workspaceId(),after,limit+1);
+        String next=null;if(rows.size()>limit){rows=new ArrayList<>(rows.subList(0,limit));next=rows.getLast().id().toString();}
+        return new Page<>(rows,next);
+    }
 }

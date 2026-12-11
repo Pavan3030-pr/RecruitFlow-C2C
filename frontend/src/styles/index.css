@@ -143,3 +143,17 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .check-field input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
 .contact-cards{display:none}
 @media(max-width:767px){.contact-table{display:none}.contact-cards{display:grid;gap:12px}.contact-detail-grid{grid-template-columns:1fr}.contact-toolbar>*{flex:1}.contact-confirm button{width:100%}}
+
+/* M17 outreach composer */
+.outreach-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.outreach-editor{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+.message-field textarea{min-height:240px;line-height:1.6}
+.readonly-value{padding:12px;background:var(--canvas);border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere;font-size:14px}
+.approval-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.approval-list li{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.approval-list li span:first-child{font-weight:700;color:var(--accent)}
+.hash-value{font-family:ui-monospace,monospace;font-size:11px;overflow-wrap:anywhere;color:var(--muted)}
+.outreach-notice{background:var(--accent-soft);color:var(--ink);padding:14px;border-radius:6px;display:grid;gap:6px}
+.outreach-notice strong{color:var(--accent);font-size:12px;letter-spacing:.05em}
+@media(max-width:1023px){.outreach-editor{grid-template-columns:1fr}.outreach-form{grid-template-columns:1fr 1fr}}
+@media(max-width:767px){.outreach-form{grid-template-columns:1fr}.outreach-form button{width:100%}}
