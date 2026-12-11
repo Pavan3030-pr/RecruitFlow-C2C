@@ -19,5 +19,13 @@ public class ResumeController {
     @PostMapping("/{resume}/match") public ResponseEntity<ResumeService.Preview> match(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume,@RequestBody Match r){return ok(resumes.match(identity.requireCurrent(a),candidate,resume,r.jobId()));}
     @PostMapping("/{resume}/approve") public ResponseEntity<Void> approve(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume,@RequestBody Approve r){resumes.approve(identity.requireCurrent(a),candidate,resume,r.matchId(),r.outputHash());return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();}
     @GetMapping("/{resume}/export") public ResponseEntity<String> export(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume,@RequestParam UUID matchId){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(new MediaType("text","plain",java.nio.charset.StandardCharsets.UTF_8)).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"tailored-synthetic-resume.txt\"").body(resumes.export(identity.requireCurrent(a),candidate,resume,matchId));}
+    @GetMapping("/{resume}/document")
+    public ResponseEntity<byte[]> document(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume,@RequestParam UUID matchId){
+        String approved=resumes.export(identity.requireCurrent(a),candidate,resume,matchId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=tailored-synthetic-resume.docx")
+            .body(ResumeDocument.docx(approved));
+    }
     @DeleteMapping("/{resume}") public ResponseEntity<Void> delete(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume){resumes.delete(identity.requireCurrent(a),candidate,resume);return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();}
 }

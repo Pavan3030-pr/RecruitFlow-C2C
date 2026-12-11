@@ -1,3 +1,4 @@
+import {csv,downloadFile,reportHtml} from '../../lib/exports';
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Session,Capabilities} from '../../lib/api/auth';
@@ -31,10 +32,22 @@ export default function Dashboard({session,capabilities,onExpired,link}:Props){
    return()=>{active=false;current?.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',visible)};
  },[refresh,session.workspaceMode,onExpired]);
  const retry=()=>setRefresh(n=>n+1);
+ function exportReport(format:'csv'|'html'){
+  if(!data)return;
+  const sections=[
+   {heading:'Current jobs',headers:['Metric','Count'],rows:Object.entries(data.jobs)},
+   {heading:'Contact associations',headers:['Metric','Count'],rows:Object.entries(data.contacts)},
+   {heading:'Local outreach simulations',headers:['Metric','Count'],rows:Object.entries(data.messages)},
+   {heading:'Latest 10 discovery runs',headers:['Keyword','Source','Status','Started UTC','Processed','Eligible','Review','Rejected','Pending'],rows:data.recentRuns.map(r=>[r.keyword,r.source,r.status,r.startedAt,r.processed,r.eligible,r.review,r.rejected,r.pending])}
+  ];
+  if(format==='html')downloadFile(reportHtml('Workspace analytics',data.mode,data.asOf,sections),'text/html;charset=utf-8','recruitflow-analytics.html');
+  else downloadFile(csv([['Mode',data.mode],['Snapshot UTC',data.asOf],...sections.flatMap(s=>[[s.heading],s.headers,...s.rows,[]])]),'text/csv;charset=utf-8','recruitflow-analytics.csv');
+ }
  return <>
   <div className="dashboard-toolbar"><p className="small" role="status">{busy?'Refreshing workspace metrics…':data?'Last updated '+formatDate(data.asOf):'No metrics loaded'} · Refreshes every 30 seconds while visible</p><button className="secondary-action" disabled={busy} onClick={retry}>Refresh dashboard</button></div>
   {error&&<State title={error} description={data?'Previously loaded figures are shown below; they may be stale.':'No metrics were available.'} error action={<button onClick={retry}>Retry</button>}/>}
   {!data?(!error&&<State title="Loading dashboard…" loading/>):<>
+   <div className="card-actions"><button className="secondary-action" disabled={busy||!!error} onClick={()=>exportReport('html')}>Download HTML analytics</button><button className="secondary-action" disabled={busy||!!error} onClick={()=>exportReport('csv')}>Download analytics CSV</button></div>
    <div className="metric-grid">
     <Metric label="Posts processed" value={data.recentRuns[0]?.processed??0} note={data.recentRuns.length?'Latest discovery run':'No discovery runs yet'}/>
     <Metric label="Eligible jobs" value={data.jobs.eligible} note="Current · Java / US / C2C"/>

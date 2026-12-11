@@ -1,3 +1,4 @@
+import {csv,downloadFile} from '../../lib/exports';
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent,ReactNode} from 'react';
 import type {Session,Capabilities} from '../../lib/api/auth';
@@ -79,6 +80,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
     <div className="card-actions"><button type="submit" disabled={loading||running}>Apply filters</button><button type="button" className="secondary-action" disabled={running} onClick={reset}>Reset filters</button></div>
    </form>
    {loading?<State title="Loading opportunities…" loading/>:error?<State title={error} error action={<button onClick={()=>setRevision(n=>n+1)}>Retry</button>}/>:items.length===0?<State title="No matching jobs" description="Run a search or reset the filters to view stored records."/>:<>
+   <div className="card-actions"><button className="secondary-action" disabled={loading||running} onClick={()=>downloadFile(csv([['Mode','Source ID','Title','Source URL','Published UTC','Country','Region','Contract','Decision','Reasons','Contact capture'],...items.map(j=>[j.sourceMode,j.externalId,j.title,j.sourceUrl,j.publishedAt,j.country,j.region,j.contractEvidence,j.decision,j.reasons.join('; '),j.contactCaptureState])]),'text/csv;charset=utf-8','recruitflow-jobs-page.csv')}>Download current page CSV</button></div>
    <p className="small">Showing {items.length} records on this page · {items.filter(j=>j.decision==='ELIGIBLE').length} eligible on this page</p>
    <div className="discovery-table"><DataTable caption="Stored opportunities" columns={['Role / opportunity','Location','Age','Contract','Decision','Contact capture','Review']} rows={items.map(j=>({id:j.id,cells:[j.title,j.region??'Unknown',age(j.publishedAt,page!.asOf),j.contractEvidence,<Pill value={j.decision}/>,j.contactCaptureState.replaceAll('_',' '),link('/jobs/'+j.id,'View evidence')]}))}/></div>
    <div className="job-cards">{items.map(j=><article key={j.id} className="job-card"><div className="section-head"><strong>{j.title}</strong><Pill value={j.decision}/></div><dl><div><dt>Location</dt><dd>{j.region??'Unknown'}</dd></div><div><dt>Age</dt><dd>{age(j.publishedAt,page!.asOf)}</dd></div><div><dt>Contract</dt><dd>{j.contractEvidence}</dd></div><div><dt>Contact capture</dt><dd>{j.contactCaptureState}</dd></div></dl>{link('/jobs/'+j.id,'View evidence')}</article>)}</div>

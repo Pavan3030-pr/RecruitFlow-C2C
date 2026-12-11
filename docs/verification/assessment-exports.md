@@ -1,0 +1,2 @@
+# Assessment deliverables
+Added current workspace analytics export as self-contained dark-themed HTML and CSV; job inventory current-page CSV; approved resume output as editable DOCX, using the exact approved text and fresh backend authorization. CSV protects against formula execution and HTML escapes source strings. DOCX uses new standard formatting; original PDF/DOCX layout preservation and LLM rewriting remain unimplemented. Exports label synthetic versus authorized data. New unit tests added; CI pending. Existing plain text export retained.
