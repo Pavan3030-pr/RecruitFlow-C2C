@@ -15,5 +15,7 @@ public class GmailTestController {
     public record Confirmation(String recipient,String confirmation){}
     @GetMapping public GmailTestService.View view(Authentication auth){return gmail.view(identity.requireCurrent(auth));}
     @PostMapping("/send") public GmailTestService.View send(Authentication auth,@RequestBody Confirmation body){return gmail.send(identity.requireCurrent(auth),body.recipient(),body.confirmation());}
+    @PostMapping("/follow-up") public GmailTestService.View followup(Authentication auth,@RequestBody Confirmation body){return gmail.followup(identity.requireCurrent(auth),body.recipient(),body.confirmation());}
+    @PostMapping("/opt-out") public GmailTestService.View optOut(Authentication auth){return gmail.optOut(identity.requireCurrent(auth));}
     @PostMapping("/sync") public GmailTestService.View sync(Authentication auth){return gmail.sync(identity.requireCurrent(auth));}
 }

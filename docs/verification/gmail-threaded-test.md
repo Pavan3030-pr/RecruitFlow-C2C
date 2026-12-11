@@ -1,0 +1,2 @@
+# Gmail test attachment and threaded follow-up
+The isolated authorized test sender now attaches a generated synthetic PDF and supports one individually approved follow-up after seven days, using the original Gmail thread ID and verified Message-ID headers. Fresh thread reply check, explicit opt-out, persistent unique claim and no automatic retry on uncertainty. No recruiting messages or real resume attachments sent. V13 required; no production deployment or cloud schema changes performed in this turn. Provider activation and external verification remain pending.

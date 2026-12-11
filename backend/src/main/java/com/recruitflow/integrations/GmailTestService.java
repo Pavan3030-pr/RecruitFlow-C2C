@@ -17,16 +17,16 @@ public class GmailTestService {
     private final TransactionTemplate tx;
     private final GmailTestTransport transport;
     public GmailTestService(JdbcTemplate jdbc,PlatformTransactionManager manager,GmailTestTransport transport){this.jdbc=jdbc;this.tx=new TransactionTemplate(manager);this.transport=transport;}
-    public record View(String recipient,String state,boolean replyObserved){}
-    private record Attempt(UUID id,String state,String message,String thread,boolean reply){}
+    public record View(String recipient,String state,boolean replyObserved,String followupState,boolean optedOut,boolean followupDue){}
+    private record Attempt(UUID id,String state,String message,String thread,boolean reply,String followupState,boolean optedOut,boolean due){}
     private void authorize(WorkspacePrincipal p){
         if(!"AUTHORIZED_TEST".equals(p.workspaceMode())||!"OWNER".equals(p.role())||!transport.workspaceId.equals(p.workspaceId()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
     private Attempt read(WorkspacePrincipal p){
-        var rows=jdbc.query("SELECT id,state,provider_message_id,provider_thread_id,reply_observed FROM gmail_test_attempts WHERE workspace_id=?",(r,n)->new Attempt(r.getObject("id",UUID.class),r.getString("state"),r.getString("provider_message_id"),r.getString("provider_thread_id"),r.getBoolean("reply_observed")),p.workspaceId());
+        var rows=jdbc.query("SELECT id,state,provider_message_id,provider_thread_id,reply_observed,followup_state,opted_out,(created_at<=CURRENT_TIMESTAMP-INTERVAL '7 days') AS due FROM gmail_test_attempts WHERE workspace_id=?",(r,n)->new Attempt(r.getObject("id",UUID.class),r.getString("state"),r.getString("provider_message_id"),r.getString("provider_thread_id"),r.getBoolean("reply_observed"),r.getString("followup_state"),r.getBoolean("opted_out"),r.getBoolean("due")),p.workspaceId());
         return rows.isEmpty()?null:rows.getFirst();
     }
-    public View view(WorkspacePrincipal p){authorize(p);var a=read(p);return new View(transport.recipient(),a==null?"READY":a.state(),a!=null&&a.reply());}
+    public View view(WorkspacePrincipal p){authorize(p);var a=read(p);return new View(transport.recipient(),a==null?"READY":a.state(),a!=null&&a.reply(),a==null?null:a.followupState(),a!=null&&a.optedOut(),a!=null&&a.due()&&!a.reply()&&!a.optedOut()&&a.followupState()==null&&"PROVIDER_ACCEPTED".equals(a.state()));}
     public View send(WorkspacePrincipal p,String confirmedRecipient,String confirmation){
         authorize(p);
         if(!transport.recipient().equals(confirmedRecipient)||!"SEND TEST".equals(confirmation))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Exact test approval required");
@@ -44,6 +44,28 @@ public class GmailTestService {
         }catch(RuntimeException ex){
             jdbc.update("UPDATE gmail_test_attempts SET state='UNKNOWN' WHERE workspace_id=? AND id=? AND state='CLAIMED'",p.workspaceId(),claim);
         }
+        return view(p);
+    }
+    public View optOut(WorkspacePrincipal p){
+        authorize(p);
+        jdbc.update("UPDATE gmail_test_attempts SET opted_out=true WHERE workspace_id=?",p.workspaceId());
+        return view(p);
+    }
+    public View followup(WorkspacePrincipal p,String confirmedRecipient,String confirmation){
+        authorize(p);
+        if(!transport.recipient().equals(confirmedRecipient)||!"SEND FOLLOWUP TEST".equals(confirmation))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Exact follow-up approval required");
+        var a=read(p);
+        if(a==null||!"PROVIDER_ACCEPTED".equals(a.state())||!a.due()||a.reply()||a.optedOut()||a.followupState()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Follow-up not eligible");
+        // Fresh scoped reply check is required; failure means no send.
+        sync(p);
+        Boolean claimed=tx.execute(status->jdbc.update("UPDATE gmail_test_attempts SET followup_state='CLAIMED' WHERE workspace_id=? AND id=? AND state='PROVIDER_ACCEPTED' AND NOT reply_observed AND NOT opted_out AND followup_state IS NULL AND created_at<=CURRENT_TIMESTAMP-INTERVAL '7 days'",p.workspaceId(),a.id())==1);
+        if(!Boolean.TRUE.equals(claimed))return view(p);
+        try{
+            var current=read(p);
+            if(current.optedOut()||current.reply())throw new IllegalStateException("Suppressed");
+            var sent=transport.followup(a.thread(),a.message());
+            jdbc.update("UPDATE gmail_test_attempts SET followup_state='PROVIDER_ACCEPTED',followup_message_id=? WHERE workspace_id=? AND id=? AND followup_state='CLAIMED'",sent.messageId(),p.workspaceId(),a.id());
+        }catch(RuntimeException ex){jdbc.update("UPDATE gmail_test_attempts SET followup_state='UNKNOWN' WHERE workspace_id=? AND id=? AND followup_state='CLAIMED'",p.workspaceId(),a.id());}
         return view(p);
     }
     public View sync(WorkspacePrincipal p){

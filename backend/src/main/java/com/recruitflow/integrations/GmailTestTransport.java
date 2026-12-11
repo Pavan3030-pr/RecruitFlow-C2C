@@ -40,7 +40,12 @@ public class GmailTestTransport {
     static String validId(String value){if(value==null||!value.matches("[A-Za-z0-9_-]{1,128}"))throw new IllegalStateException("Invalid Gmail identifier");return value;}
     static String rawMessage(String sender,String recipient,UUID attempt){
         String mime="From: "+sender+"\r\nTo: "+recipient+"\r\nSubject: RecruitFlow authorized connectivity test\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nThis is an explicitly approved synthetic connectivity test, not a job application.\r\nTest reference: "+attempt+"\r\nReply to this thread only if you have agreed to participate.";
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(mime.getBytes(StandardCharsets.UTF_8));
+        // The attachment is fixed synthetic test content, not a real candidate resume.
+        String boundary="RecruitFlow-"+attempt;
+        String header="From: "+sender+"\r\nTo: "+recipient+"\r\nSubject: RecruitFlow authorized connectivity test\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\""+boundary+"\"\r\n\r\n";
+        byte[] pdf=com.recruitflow.candidates.ResumePdf.render("Synthetic connectivity test\nSkills: Java, Spring Boot, SQL\nNot a real applicant.");
+        String multipart=header+"--"+boundary+"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+mime.substring(mime.indexOf("\r\n\r\n")+4)+"\r\n--"+boundary+"\r\nContent-Type: application/pdf; name=synthetic-test.pdf\r\nContent-Disposition: attachment; filename=synthetic-test.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"+Base64.getMimeEncoder().encodeToString(pdf)+"\r\n--"+boundary+"--\r\n";
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(multipart.getBytes(StandardCharsets.UTF_8));
     }
     private JsonNode response(HttpRequest req){
         try{
@@ -77,6 +82,19 @@ public class GmailTestTransport {
             }
         }
         return false;
+    }
+    public Accepted followup(String thread,String original){
+        String access=token();
+        var meta=response(HttpRequest.newBuilder(URI.create("https://gmail.googleapis.com/gmail/v1/users/me/messages/"+validId(original)+"?format=metadata&metadataHeaders=Message-ID")).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+access).GET().build());
+        if(!thread.equals(meta.path("threadId").asText("")))throw new IllegalStateException("Unexpected original thread");
+        String messageId=null;
+        for(var h:meta.path("payload").path("headers"))if("Message-ID".equalsIgnoreCase(h.path("name").asText("")))messageId=h.path("value").asText("");
+        if(messageId==null||!messageId.matches("<[A-Za-z0-9.!#$%&'*+/=?^_{}|~@-]{1,240}>"))throw new IllegalStateException("Invalid original message identifier");
+        String mime="From: "+sender+"\r\nTo: "+recipient+"\r\nSubject: Re: RecruitFlow authorized connectivity test\r\nIn-Reply-To: "+messageId+"\r\nReferences: "+messageId+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nThis is the single approved follow-up for our synthetic connectivity test. No job application or real applicant data.";
+        String body=json.writeValueAsString(Map.of("raw",Base64.getUrlEncoder().withoutPadding().encodeToString(mime.getBytes(StandardCharsets.UTF_8)),"threadId",validId(thread)));
+        var r=response(HttpRequest.newBuilder(URI.create("https://gmail.googleapis.com/gmail/v1/users/me/messages/send")).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+access).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build());
+        if(!thread.equals(r.path("threadId").asText("")))throw new IllegalStateException("Provider thread not confirmed");
+        return new Accepted(validId(r.path("id").asText("")),thread);
     }
     public boolean checkReply(String thread,String original){
         String token=token();
