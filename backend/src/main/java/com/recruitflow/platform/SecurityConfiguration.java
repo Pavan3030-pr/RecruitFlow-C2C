@@ -1,6 +1,7 @@
 package com.recruitflow.platform;
 
 import com.recruitflow.identity.AuthSettings;
+import jakarta.servlet.DispatcherType;
 import com.recruitflow.identity.IdentityService;
 import com.recruitflow.identity.SessionLogin;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,13 +35,20 @@ public class SecurityConfiguration {
             .csrf(c -> c.csrfTokenRepository(csrf))
             .requestCache(c -> c.disable())
             .authorizeHttpRequests(auth -> {
+                auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                 auth.requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/auth/csrf","/api/v1/auth/capabilities").permitAll();
                 if(settings.demoEnabled) auth.requestMatchers(HttpMethod.POST,"/api/v1/auth/demo").permitAll();
                 if(settings.linkedinEnabled) auth.requestMatchers("/oauth2/authorization/linkedin","/login/oauth2/code/linkedin").permitAll();
                 auth.requestMatchers(HttpMethod.GET,"/api/v1/session").authenticated();
                 auth.anyRequest().denyAll();
             })
-            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                .accessDeniedHandler((request,response,denied) -> {
+                    response.setStatus(403);
+                    response.setContentType("application/problem+json");
+                    response.setHeader("Cache-Control","no-store");
+                    response.getWriter().write("{\"title\":\"Access denied\",\"status\":403}");
+                }))
             .formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
             .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
             .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")))

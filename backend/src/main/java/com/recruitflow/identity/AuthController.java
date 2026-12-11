@@ -16,8 +16,9 @@ public class AuthController {
     private final IdentityService identities;
     private final SessionLogin login;
     private final AuthSettings settings;
-    public AuthController(IdentityService identities,SessionLogin login,AuthSettings settings) {
-        this.identities=identities; this.login=login; this.settings=settings;
+    private final DemoLoginLimiter limiter;
+    public AuthController(IdentityService identities,SessionLogin login,AuthSettings settings,DemoLoginLimiter limiter) {
+        this.identities=identities; this.login=login; this.settings=settings; this.limiter=limiter;
     }
     record SessionView(UUID userId,UUID workspaceId,String displayName,String role,String workspaceMode) {
         static SessionView from(WorkspacePrincipal p) {return new SessionView(p.userId(),p.workspaceId(),p.displayName(),p.role(),p.workspaceMode());}
@@ -37,6 +38,8 @@ public class AuthController {
         // A repeated request in the same authenticated demo session reuses that workspace.
         if(auth!=null && auth.getPrincipal() instanceof WorkspacePrincipal)
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SessionView.from(identities.requireCurrent(auth)));
+        if(!limiter.tryAcquire()) return ResponseEntity.status(429).header("Retry-After","60")
+            .cacheControl(CacheControl.noStore()).build();
         var principal=identities.createDemo();
         login.establish(principal,request,response);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SessionView.from(principal));
