@@ -55,7 +55,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
   <Panel title="Discovered opportunities" action={<button className="secondary-action" disabled={loading||running} onClick={()=>setRevision(n=>n+1)}>Refresh</button>}>
    <form className="filter-grid" onSubmit={e=>{e.preventDefault();apply(filter,decision)}}>
     <label className="field">Filter stored records<input maxLength={120} value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Role, contract or keyword"/></label>
-    <label className="field">Decision<select value={decision} onChange={e=>setDecision(e.target.value as Decision)}>{decisions.map(d=><option key={d} value={d}>{d||'All decisions'}</option>)}</select></label>
+    <label className="field">Decision<select aria-label="Decision" value={decision} onChange={e=>setDecision(e.target.value as Decision)}>{decisions.map(d=><option key={d} value={d}>{d||'All decisions'}</option>)}</select></label>
     <div className="card-actions"><button type="submit" disabled={loading||running}>Apply filters</button><button type="button" className="secondary-action" disabled={running} onClick={reset}>Reset filters</button></div>
    </form>
    {loading?<State title="Loading opportunities…" loading/>:error?<State title={error} error action={<button onClick={()=>setRevision(n=>n+1)}>Retry</button>}/>:items.length===0?<State title="No matching jobs" description="Run a search or reset the filters to view stored records."/>:<>

@@ -35,15 +35,18 @@ const heading=(p,n)=>p.getByRole('heading',{name:n,exact:true});
 const nav=(p,n)=>p.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:n,exact:true});
 const visible=async l=>{await l.waitFor({state:'visible'});};
 async function enabled(l){await l.waitFor({state:'visible'});await l.page().waitForFunction(el=>!el.disabled,await l.elementHandle());}
-async function firstOption(p,label){const l=p.getByLabel(label,{exact:true});await l.locator('option').nth(1).waitFor({state:'attached'});await l.selectOption({index:1});}
+async function firstOption(p,label){const l=p.getByRole('combobox',{name:label,exact:true});await l.locator('option').nth(1).waitFor({state:'attached'});await l.selectOption({index:1});}
 async function enter(p){await p.goto(base);await button(p,'Enter demo').click();await visible(heading(p,'Overview'));}
 async function api(ctx,url){const r=await ctx.request.get(base+'/api/v1'+url);assert.equal(r.status(),200,url);return r.json()}
 async function discover(p){
  await nav(p,'Job discovery').click();await button(p,'Run all 7 keywords').click();
  await enabled(button(p,'Run all 7 keywords'));
- await p.getByLabel('Decision',{exact:true}).selectOption('ELIGIBLE');
- await button(p,'Apply filters').click();
+ await p.getByRole('combobox',{name:'Decision',exact:true}).selectOption('ELIGIBLE');
+ const filtered=p.waitForResponse(r=>r.url().includes('/api/v1/jobs?')&&new URL(r.url()).searchParams.get('decision')==='ELIGIBLE'&&r.ok());
+ await button(p,'Apply filters').click();const result=await (await filtered).json();
+ assert.ok(result.items.length>0);assert.ok(result.items.every(j=>j.decision==='ELIGIBLE'));
  await visible(p.getByRole('table',{name:'Stored opportunities'}).getByRole('row').nth(1));
+ await visible(p.getByRole('table',{name:'Stored opportunities'}).getByRole('cell',{name:'ELIGIBLE',exact:true}).first());
 }
 test('desktop: discovery, evidence, approval, revision invalidation, simulation, suppression and audit', {timeout:120000},async()=>{
  await withBrowser('desktop-outreach',{width:1440,height:1000},async(p,ctx,browser)=>{
@@ -80,7 +83,7 @@ test('desktop: discovery, evidence, approval, revision invalidation, simulation,
   await button(p,'Record simulated opt-out').click();
   await visible(p.getByText('Synthetic opt-out recorded; mailbox suppressed.',{exact:true}));
   const summary=await api(ctx,'/analytics/summary');assert.equal(summary.messages.simulated,1);assert.ok(summary.contacts.suppressed>=1);
-  await nav(p,'Activity').click();await p.getByLabel('Activity category').selectOption('SECURITY');
+  await nav(p,'Activity').click();await p.getByRole('combobox',{name:'Activity category',exact:true}).selectOption('SECURITY');
   await visible(p.getByRole('table',{name:'Workspace activity, latest first'}).getByText('LOCAL ATTEMPT SIMULATED',{exact:true}));
   await nav(p,'Templates').click();await visible(heading(p,'Versioned templates'));
   await visible(p.getByText(/Only a demo workspace owner/));assert.equal(await button(p,'Publish new revision').count(),0);

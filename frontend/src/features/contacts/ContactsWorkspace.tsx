@@ -43,7 +43,7 @@ export default function ContactsWorkspace({session,onExpired,link}:Props){
   <p className="muted">Approved contacts must be linked to a currently eligible opportunity. Suppression always wins.</p>
   <form className="filter-grid" onSubmit={e=>{e.preventDefault();apply(keyword,state)}}>
    <label className="field">Find contacts<input value={keyword} maxLength={120} onChange={e=>setKeyword(e.target.value)} placeholder="Name, application email or job" disabled={busy}/></label>
-   <label className="field">Current status<select value={state} onChange={e=>setState(e.target.value as EffectiveState)} disabled={busy}>{states.map(s=><option key={s} value={s}>{s||'All statuses'}</option>)}</select></label>
+   <label className="field">Current status<select aria-label="Current status" value={state} onChange={e=>setState(e.target.value as EffectiveState)} disabled={busy}>{states.map(s=><option key={s} value={s}>{s||'All statuses'}</option>)}</select></label>
    <div className="card-actions"><button disabled={loading||busy}>Apply filters</button><button type="button" className="secondary-action" disabled={busy} onClick={()=>apply('','')}>Reset</button></div>
   </form>
   <div className="contact-toolbar"><button className="secondary-action" disabled={busy} onClick={()=>apply('','PENDING')}>Pending review</button><button className="secondary-action" disabled={busy} onClick={()=>apply('','APPROVED')}>Approved contacts</button><button className="secondary-action" disabled={busy} onClick={()=>apply('','SUPPRESSED')}>View suppression</button></div>
