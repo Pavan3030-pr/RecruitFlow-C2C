@@ -42,35 +42,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
-        run: |
-          if test -f package-lock.json; then npm ci; else npm install --no-audit --no-fund; fi
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
-  lockfile:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Generate lockfile from public registry
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-      - name: Verify reproducible installation
-        run: npm ci --no-audit --no-fund
-      - name: Publish public dependency lockfile for repository handoff
-        run: |
-          node --input-type=module -e 'import fs from "node:fs"; const s=fs.readFileSync("package-lock.json").toString("base64"); for(let i=0;i<s.length;i+=3000) console.log("M4_LOCK_CHUNK:"+String(i/3000).padStart(4,"0")+":"+s.slice(i,i+3000)); console.log("M4_LOCK_COUNT:"+Math.ceil(s.length/3000));'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frontend-package-lock
-          path: frontend/package-lock.json
-          retention-days: 1
   compose-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 12
