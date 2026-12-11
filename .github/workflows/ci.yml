@@ -87,7 +87,7 @@ jobs:
   compose-smoke:
     needs: backend
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       DB_USER: recruitflow
       DB_NAME: recruitflow
@@ -147,6 +147,25 @@ jobs:
           docker compose -f compose.yaml -f compose.ci.yaml -f compose.restricted-ci.yaml up -d --no-deps --force-recreate backend
           docker compose restart frontend
           bash scripts/security/restricted-runtime-smoke.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/recruitflow-e2e" --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/recruitflow-e2e/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser end-to-end tests against restricted runtime
+        env:
+          E2E_TOOL_DIR: ${{ runner.temp }}/recruitflow-e2e
+        run: node --test --test-concurrency=1 scripts/e2e/browser.test.mjs
+      - name: Upload browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics-${{ github.sha }}
+          path: artifacts/e2e/
+          if-no-files-found: warn
+          retention-days: 3
       - name: Show service status
         if: always()
         run: |
