@@ -9,6 +9,7 @@ set +a
 : "${PUBLIC_HOST:?}" "${DB_ADMIN_PASSWORD:?}" "${DB_MIGRATION_PASSWORD:?}" "${DB_RUNTIME_PASSWORD:?}"
 [[ "$DB_ADMIN_PASSWORD" != "$DB_MIGRATION_PASSWORD" && "$DB_ADMIN_PASSWORD" != "$DB_RUNTIME_PASSWORD" && "$DB_MIGRATION_PASSWORD" != "$DB_RUNTIME_PASSWORD" ]] || { echo 'Database identities require distinct secrets' >&2; exit 1; }
 dc=(docker compose --project-name recruitflow-prod --env-file .env.production -f compose.production.yaml)
+if [[ -n "${PRODUCTION_COMPOSE_OVERRIDE:-}" ]]; then dc+=(-f "$PRODUCTION_COMPOSE_OVERRIDE"); fi
 "${dc[@]}" config --quiet
 "${dc[@]}" build backend frontend
 "${dc[@]}" up -d --wait db

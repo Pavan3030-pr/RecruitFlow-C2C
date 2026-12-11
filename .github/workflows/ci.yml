@@ -179,3 +179,54 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose down -v --remove-orphans
+
+  production-topology:
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PRODUCTION_COMPOSE_OVERRIDE: compose.production.ci.yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-backend-${{ github.sha }}
+          path: backend/ci-artifact
+      - name: Verify packaged backend checksum
+        run: cd backend/ci-artifact && sha256sum --check app.jar.sha256
+      - name: Launch isolated production topology
+        run: |
+          bash deploy/init-env.sh localhost
+          printf 'HTTP_BIND=127.0.0.1:80\nHTTPS_BIND=127.0.0.1:443\n' >> .env.production
+          bash deploy/release.sh
+      - name: Verify trusted local TLS and secure session
+        run: |
+          set -euo pipefail
+          dc=(docker compose --project-name recruitflow-prod --env-file .env.production -f compose.production.yaml -f compose.production.ci.yaml)
+          cert="$RUNNER_TEMP/recruitflow-local-ca.crt"
+          for i in $(seq 1 30); do
+            if "${dc[@]}" exec -T edge cat /data/caddy/pki/authorities/local/root.crt > "$cert" 2>/dev/null && test -s "$cert"; then break; fi
+            sleep 2
+          done
+          test -s "$cert"
+          CURL_CA_BUNDLE="$cert" bash deploy/verify-https.sh
+          # Only the public TLS edge should expose host ports.
+          "${dc[@]}" ps --format json | jq -s 'map(if type=="array" then .[] else . end)' > /tmp/prod-services.json
+          jq -e 'all(.[]; if .Service=="edge" then true else ([.Publishers[]? | select((.PublishedPort // 0)>0)]|length)==0 end)' /tmp/prod-services.json
+          "${dc[@]}" exec -T backend sh -c 'test "$DB_USER" = recruitflow_runtime && test "$FLYWAY_ENABLED" = false && test "$REQUIRE_RESTRICTED_DB_ROLE" = true && test -z "${MIGRATION_DB_PASSWORD:-}"'
+      - name: Production topology diagnostics
+        if: always()
+        run: |
+          if test -f .env.production; then
+            docker compose --project-name recruitflow-prod --env-file .env.production -f compose.production.yaml -f compose.production.ci.yaml ps
+            docker compose --project-name recruitflow-prod --env-file .env.production -f compose.production.yaml -f compose.production.ci.yaml logs --no-color --tail=80 backend migrate edge
+          fi
+      - name: Clean up disposable CI topology
+        if: always()
+        run: |
+          if test -f .env.production; then
+            docker compose --project-name recruitflow-prod --env-file .env.production -f compose.production.yaml -f compose.production.ci.yaml --profile maintenance down -v --remove-orphans
+            rm -f .env.production
+          fi

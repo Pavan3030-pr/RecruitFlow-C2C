@@ -1,0 +1,10 @@
+# CI only: reuse exact verified JAR and local Caddy trust root.
+services:
+  backend:
+    build:
+      context: ./backend
+      target: ci-runtime
+  migrate:
+    build:
+      context: ./backend
+      target: ci-runtime
