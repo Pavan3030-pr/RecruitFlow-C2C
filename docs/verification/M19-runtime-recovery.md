@@ -1,0 +1,3 @@
+# M19 restricted runtime CI recovery
+
+Run 48720959470: backend and frontend passed; Compose failed while creating the restricted test login. The shell command contained malformed PostgreSQL dollar quoting (single dollar delimiters). Move the role creation into a dedicated SQL file passed to psql via stdin, with an ordinary SQL string literal for the disposable CI-only password. ON_ERROR_STOP remains enabled. All privilege tests and real API restricted-runtime smoke checks remain mandatory. Add bounded backend logs in the existing always-run diagnostic step (synthetic CI environment only). No permission changes or test bypasses. Latest run pending.
