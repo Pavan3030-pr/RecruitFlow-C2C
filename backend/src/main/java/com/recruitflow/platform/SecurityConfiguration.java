@@ -76,7 +76,7 @@ public class SecurityConfiguration {
                     } finally { clients.removeAuthorizedClient("linkedin",auth.getName()); }
                 })
                 .failureHandler((req,res,error) -> {
-                    String code=error instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException o?o.getError().getErrorCode():"other";
+                    String code=error instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException oauthFailure?oauthFailure.getError().getErrorCode():"other";
                     LOG.warn("LinkedIn OAuth callback rejected: {}",java.util.Set.of("invalid_id_token","invalid_nonce","invalid_state_parameter","authorization_request_not_found","invalid_token_response","invalid_user_info_response","access_denied","invalid_client","invalid_grant","invalid_request").contains(code)?code:"other");
                     SecurityContextHolder.clearContext();
                     var session=req.getSession(false); if(session!=null) session.invalidate();
