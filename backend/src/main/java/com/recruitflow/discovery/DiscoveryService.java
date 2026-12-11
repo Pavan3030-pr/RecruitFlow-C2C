@@ -1,6 +1,9 @@
 package com.recruitflow.discovery;
 
 import com.recruitflow.identity.WorkspacePrincipal;
+import com.recruitflow.classification.EligibilityPolicy;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -17,19 +20,33 @@ import java.util.*;
 public class DiscoveryService {
     private final JdbcTemplate jdbc;
     private final Map<String,JobSourcePort> providers;
-    public DiscoveryService(JdbcTemplate jdbc,List<JobSourcePort> providers){
+    private final EligibilityPolicy policy;
+    private final Clock clock;
+    public DiscoveryService(JdbcTemplate jdbc,List<JobSourcePort> providers,EligibilityPolicy policy,Clock clock){
+        this.policy=policy;this.clock=clock;
         this.jdbc=jdbc;
         Map<String,JobSourcePort> registry=new HashMap<>();
         for(var p:providers)if(registry.put(p.source(),p)!=null)throw new IllegalStateException("Duplicate job source");
         this.providers=Map.copyOf(registry);
     }
     public record Run(UUID id,String status,String source,Instant clockAt,Map<String,Integer> counts,String errorCode){}
-    public record Job(UUID id,String source,String externalId,String sourceUrl,String title,String description,Instant publishedAt,String country,String region,String contractEvidence,String decision,String sourceMode){}
+    public record Job(UUID id,String source,String externalId,String sourceUrl,String title,String description,Instant publishedAt,String country,String region,String contractEvidence,String decision,String sourceMode,List<String> reasons,Instant evaluatedAt){}
     public record Page(List<Job> items,String nextCursor,Instant asOf){}
     private static OffsetDateTime utc(Instant t){return t==null?null:t.atOffset(ZoneOffset.UTC);}
     private static Instant instant(ResultSet r,String key)throws SQLException{var t=r.getObject(key,OffsetDateTime.class);return t==null?null:t.toInstant();}
-    private static Job job(ResultSet r,int i)throws SQLException{
-        return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),instant(r,"published_at"),r.getString("country"),r.getString("region"),r.getString("contract_evidence"),r.getString("classification"),r.getString("source_mode"));
+    private static Job job(ResultSet r,int i,Instant asOf)throws SQLException{
+        Instant published=instant(r,"published_at");
+        String decision=r.getString("classification");
+        var reasons=new ArrayList<String>();String raw=r.getString("reason_codes");
+        if(raw!=null&&!raw.isBlank())reasons.addAll(Arrays.asList(raw.split(",")));
+        // A positive snapshot cannot stay eligible when its source post ages out.
+        if(!decision.equals("PENDING")&&published!=null&&published.isBefore(asOf.minus(Duration.ofHours(24)))){
+            decision="REJECTED";if(!reasons.contains("STALE"))reasons.add("STALE");
+        }
+        if(!decision.equals("PENDING")&&published!=null&&published.isAfter(asOf)){
+            decision="REJECTED";if(!reasons.contains("FUTURE_TIMESTAMP"))reasons.add("FUTURE_TIMESTAMP");
+        }
+        return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),published,r.getString("country"),r.getString("region"),r.getString("contract_evidence"),decision,r.getString("source_mode"),List.copyOf(reasons),asOf);
     }
     @Transactional
     public Run discover(WorkspacePrincipal p,String source,String keyword,int limit){
@@ -40,7 +57,7 @@ public class DiscoveryService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Source mode mismatch");
         // Serialize discovery writes per workspace; database constraints also prevent duplicate source IDs.
         jdbc.queryForObject("SELECT id FROM workspaces WHERE id=? FOR UPDATE",UUID.class,p.workspaceId());
-        Instant now=Instant.now(); UUID run=UUID.randomUUID();
+        Instant now=clock.instant(); UUID run=UUID.randomUUID();
         jdbc.update("INSERT INTO discovery_runs(id,workspace_id,actor_id,source,query,clock_at,status) VALUES(?,?,?,?,?,?,'RUNNING')",run,p.workspaceId(),p.userId(),source,keyword.trim(),utc(now));
         var provider=providers.get(source);
         if(provider==null){finish(p,run,"FAILED","SOURCE_NOT_CONFIGURED");return readRun(p,run);}
@@ -50,16 +67,18 @@ public class DiscoveryService {
         int invalid=0;
         for(var post:records){
             if(!valid(post)){invalid++;continue;}
+            var decision=policy.classify(post,now);
+            String reasons=String.join(",",decision.reasons());
             UUID jobId=jdbc.queryForObject("""
-                INSERT INTO jobs(id,workspace_id,source,external_id,source_url,title,description,published_at,country,region,contract_evidence,source_mode,last_seen_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO jobs(id,workspace_id,source,external_id,source_url,title,description,published_at,country,region,contract_evidence,source_mode,last_seen_at,classification,reason_codes)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(workspace_id,source,external_id) DO UPDATE SET
                   source_url=EXCLUDED.source_url,title=EXCLUDED.title,description=EXCLUDED.description,published_at=EXCLUDED.published_at,
                   country=EXCLUDED.country,region=EXCLUDED.region,contract_evidence=EXCLUDED.contract_evidence,
-                  last_seen_at=EXCLUDED.last_seen_at,updated_at=CURRENT_TIMESTAMP,classification='PENDING',reason_codes='',version=jobs.version+1
+                  last_seen_at=EXCLUDED.last_seen_at,updated_at=CURRENT_TIMESTAMP,classification=EXCLUDED.classification,reason_codes=EXCLUDED.reason_codes,version=jobs.version+1
                 RETURNING id
-                """,UUID.class,UUID.randomUUID(),p.workspaceId(),source,post.externalId(),post.sourceUrl(),post.title(),post.description(),utc(post.publishedAt()),post.country(),post.region(),post.contractEvidence(),p.workspaceMode(),utc(now));
-            jdbc.update("INSERT INTO run_posts(workspace_id,run_id,job_id,decision_snapshot,observed_at) VALUES(?,?,?,'PENDING',?) ON CONFLICT DO NOTHING",p.workspaceId(),run,jobId,utc(now));
+                """,UUID.class,UUID.randomUUID(),p.workspaceId(),source,post.externalId(),post.sourceUrl(),post.title(),post.description(),utc(post.publishedAt()),post.country(),post.region(),post.contractEvidence(),p.workspaceMode(),utc(now),decision.status().name(),reasons);
+            jdbc.update("INSERT INTO run_posts(workspace_id,run_id,job_id,decision_snapshot,reasons_snapshot,observed_at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING",p.workspaceId(),run,jobId,decision.status().name(),reasons,utc(now));
         }
         finish(p,run,invalid==0?"COMPLETED":"PARTIAL",invalid==0?null:"INVALID_SOURCE_RECORD");
         return readRun(p,run);
@@ -81,7 +100,8 @@ public class DiscoveryService {
     }
     @Transactional(readOnly=true)
     public Job readJob(WorkspacePrincipal p,UUID id){
-        var jobs=jdbc.query("SELECT * FROM jobs WHERE workspace_id=? AND id=?",DiscoveryService::job,p.workspaceId(),id);
+        Instant asOf=clock.instant();
+        var jobs=jdbc.query("SELECT * FROM jobs WHERE workspace_id=? AND id=?",(r,i)->job(r,i,asOf),p.workspaceId(),id);
         if(jobs.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return jobs.getFirst();
     }
@@ -98,15 +118,19 @@ public class DiscoveryService {
             if(parts.length!=2||!parts[1].equals(signature))throw new IllegalArgumentException();
             after=UUID.fromString(parts[0]);
         }catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid cursor");}}
+        Instant asOf=clock.instant();
         StringBuilder sql=new StringBuilder("SELECT * FROM jobs WHERE workspace_id=?");
         List<Object> args=new ArrayList<>();args.add(p.workspaceId());
         if(keyword!=null&&!keyword.isBlank()){sql.append(" AND position(lower(?) in lower(title || ' ' || description || ' ' || contract_evidence))>0");args.add(keyword.trim());}
-        if(decision!=null){sql.append(" AND classification=?");args.add(decision);}
+        if(decision!=null){
+            sql.append(" AND (CASE WHEN classification<>'PENDING' AND (published_at<? OR published_at>?) THEN 'REJECTED' ELSE classification END)=?");
+            args.add(utc(asOf.minus(Duration.ofHours(24))));args.add(utc(asOf));args.add(decision);
+        }
         if(after!=null){sql.append(" AND id>?");args.add(after);}
         sql.append(" ORDER BY id LIMIT ?");args.add(limit+1);
-        var results=jdbc.query(sql.toString(),DiscoveryService::job,args.toArray());
+        var results=jdbc.query(sql.toString(),(r,i)->job(r,i,asOf),args.toArray());
         String next=null;
         if(results.size()>limit){results=new ArrayList<>(results.subList(0,limit));next=Base64.getUrlEncoder().withoutPadding().encodeToString((results.getLast().id()+":"+signature).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
-        return new Page(results,next,Instant.now());
+        return new Page(results,next,asOf);
     }
 }

@@ -38,7 +38,7 @@ class DiscoveryIntegrationTest {
             UUID ws=a.login();b.login();
             assertThat(a.call("POST","/api/v1/discovery/runs","{\"source\":\"DEMO\",\"keyword\":\"Java Developer\"}",null).statusCode()).isEqualTo(403);
             var first=a.search("Java Developer");assertThat(first.statusCode()).isEqualTo(201);
-            assertThat(first.body()).contains("\"status\":\"COMPLETED\"","\"pending\":","\"eligible\":0");
+            assertThat(first.body()).contains("\"status\":\"COMPLETED\"","\"pending\":0","\"eligible\":2","\"review\":1");
             UUID run=UUID.fromString(field(first.body(),"id"));
             assertThat(a.search("Java Developer").statusCode()).isEqualTo(201);
             Integer count=jdbc.queryForObject("SELECT count(*) FROM jobs WHERE workspace_id=?",Integer.class,ws);
@@ -48,9 +48,16 @@ class DiscoveryIntegrationTest {
             var page=a.call("GET","/api/v1/jobs?limit=1",null,null);
             assertThat(page.statusCode()).isEqualTo(200);
             String job=field(page.body(),"id"),cursor=field(page.body(),"nextCursor");
-            assertThat(page.body()).contains("example.invalid","PENDING","DEMO");
+            assertThat(page.body()).contains("example.invalid","reasons","DEMO");
             assertThat(a.call("GET","/api/v1/jobs?limit=1&cursor="+cursor,null,null).body()).doesNotContain("\"id\":\""+job+"\"");
             assertThat(a.call("GET","/api/v1/jobs?keyword=other&cursor="+cursor,null,null).statusCode()).isEqualTo(400);
+            var eligible=a.call("GET","/api/v1/jobs?decision=ELIGIBLE",null,null);
+            assertThat(eligible.statusCode()).isEqualTo(200);
+            assertThat(eligible.body()).contains("C2C_ACCEPTED","US_CONFIRMED","JAVA_ROLE").doesNotContain("W2 only opportunity","future-dated");
+            jdbc.update("UPDATE jobs SET published_at=CURRENT_TIMESTAMP-INTERVAL '25 hours' WHERE workspace_id=? AND classification='ELIGIBLE'",ws);
+            assertThat(a.call("GET","/api/v1/jobs?decision=ELIGIBLE",null,null).body()).contains("\"items\":[]");
+            assertThat(a.call("GET","/api/v1/jobs?decision=REJECTED",null,null).body()).contains("STALE");
+            assertThat(a.call("GET","/api/v1/discovery/runs/"+run,null,null).body()).contains("\"eligible\":2");
             assertThat(b.call("GET","/api/v1/jobs/"+job,null,null).statusCode()).isEqualTo(404);
             assertThat(b.call("GET","/api/v1/discovery/runs/"+run,null,null).statusCode()).isEqualTo(404);
             assertThat(b.call("GET","/api/v1/jobs",null,null).body()).contains("\"items\":[]");
