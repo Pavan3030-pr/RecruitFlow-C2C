@@ -44,6 +44,22 @@ class GmailTestServiceIntegrationTest {
    assertThat(sends.get()).isEqualTo(1);
    assertThat(service.sync(p).replyObserved()).isTrue();
  }
+ @Test void dueThreadFollowupIsSingleAndRequiresFreshReplyCheck(){
+   var p=owner();var followups=new AtomicInteger();
+   var transport=new GmailTestTransport(new ObjectMapper(),new AuthSettings("AUTHORIZED_TEST",false,false,"https://example.org","","",true),p.workspaceId().toString(),"test-client","test-secret","test-refresh","sender@example.org","recipient@example.org"){
+     @Override public Accepted send(UUID id){return new Accepted("test-message","test-thread");}
+     @Override public boolean checkReply(String thread,String original){return false;}
+     @Override public Accepted followup(String thread,String original){assertThat(thread).isEqualTo("test-thread");assertThat(original).isEqualTo("test-message");followups.incrementAndGet();return new Accepted("test-followup",thread);}
+   };
+   var service=new GmailTestService(jdbc,tx,transport);
+   service.send(p,"recipient@example.org","SEND TEST");
+   assertThatThrownBy(()->service.followup(p,"recipient@example.org","SEND FOLLOWUP TEST")).isInstanceOf(ResponseStatusException.class);
+   jdbc.update("UPDATE gmail_test_attempts SET created_at=CURRENT_TIMESTAMP-INTERVAL '8 days' WHERE workspace_id=?",p.workspaceId());
+   assertThat(service.view(p).followupDue()).isTrue();
+   assertThat(service.followup(p,"recipient@example.org","SEND FOLLOWUP TEST").followupState()).isEqualTo("PROVIDER_ACCEPTED");
+   assertThatThrownBy(()->service.followup(p,"recipient@example.org","SEND FOLLOWUP TEST")).isInstanceOf(ResponseStatusException.class);
+   assertThat(followups.get()).isEqualTo(1);
+ }
  @Test void unknownDeliveryCannotBeRepeated(){
    var p=owner();var sends=new AtomicInteger();
    var service=new GmailTestService(jdbc,tx,stub(p,sends,true));

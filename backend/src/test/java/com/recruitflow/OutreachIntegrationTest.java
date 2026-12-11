@@ -73,6 +73,18 @@ class OutreachIntegrationTest {
         assertThat(outreach.attempts(p,null,25).items()).hasSize(1);
     }
 
+    @Test void batchPreparesDistinctCandidatesAndNeverSends(){
+        var f=setup();var p=f.p();UUID second=UUID.randomUUID();
+        jdbc.update("INSERT INTO candidates(id,workspace_id,display_name,profile_summary,consent_state,synthetic) VALUES(?,?,?,?,'GRANTED',true)",second,p.workspaceId(),"Second synthetic candidate","Java synthetic profile");
+        var ids=List.of(f.candidate(),second);
+        var drafts=outreach.prepareBatch(p,f.contact().jobId(),f.contact().contactId(),ids,f.template());
+        assertThat(drafts).hasSize(2).allMatch(d->d.state().equals("DRAFT"));
+        assertThat(outreach.prepareBatch(p,f.contact().jobId(),f.contact().contactId(),ids,f.template())).extracting(OutreachService.Draft::id).containsExactlyElementsOf(drafts.stream().map(OutreachService.Draft::id).toList());
+        assertThat(outreach.attempts(p,null,25).items()).isEmpty();
+        status(400,()->outreach.prepareBatch(p,f.contact().jobId(),f.contact().contactId(),List.of(second,second),f.template()));
+        jdbc.update("UPDATE candidates SET consent_state='REVOKED' WHERE id=?",second);
+        status(422,()->outreach.prepareBatch(p,f.contact().jobId(),f.contact().contactId(),ids,f.template()));
+    }
     @Test void draftsListIsScopedAndPaginated(){
         var f=setup();var a=draft(f);var b=draft(f);
         var page=outreach.drafts(f.p(),null,1);

@@ -107,11 +107,14 @@ public class OutreachService {
         op(p);demo(p);
         if(candidateIds==null||candidateIds.isEmpty()||candidateIds.size()>10||candidateIds.stream().anyMatch(Objects::isNull)||new HashSet<>(candidateIds).size()!=candidateIds.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select 1–10 distinct consenting synthetic candidates");
+        if(job==null||contact==null||template==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         lock(p);
         List<Draft> result=new ArrayList<>();
         for(UUID candidate:candidateIds){
+            evidence(p,job,contact,candidate);
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM send_attempts WHERE workspace_id=? AND job_id=? AND contact_id=? AND candidate_id=? AND kind='INITIAL')",Boolean.class,p.workspaceId(),job,contact,candidate)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Candidate already submitted for this association");
             var existing=jdbc.queryForList("SELECT id FROM drafts WHERE workspace_id=? AND job_id=? AND contact_id=? AND candidate_id=? AND kind='INITIAL' AND state<>'SUBMITTED' ORDER BY created_at DESC LIMIT 1",UUID.class,p.workspaceId(),job,contact,candidate);
-            if(!existing.isEmpty()){result.add(read(p,existing.getFirst()));continue;}
+            if(!existing.isEmpty()){var saved=read(p,existing.getFirst());if(!saved.templateId().equals(template))throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing draft has a different template; review individually");result.add(saved);continue;}
             result.add(create(p,job,contact,candidate,template));
         }
         return List.copyOf(result);

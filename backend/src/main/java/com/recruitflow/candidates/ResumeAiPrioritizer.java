@@ -11,7 +11,7 @@ import java.util.*;
 @Component
 @ConditionalOnProperty(name="app.resume-ai.enabled",havingValue="true")
 public class ResumeAiPrioritizer {
- public static final String VERSION="keyword-evidence-free-model-priority-v1";
+ public static final String VERSION="free-model-skill-priority-v1";
  private final ObjectMapper json;
  private final String key,model;
  private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).followRedirects(HttpClient.Redirect.NEVER).build();
