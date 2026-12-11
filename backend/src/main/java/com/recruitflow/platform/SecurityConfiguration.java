@@ -64,7 +64,7 @@ public class SecurityConfiguration {
                 .successHandler((req,res,auth) -> {
                     try {
                         if (!(auth.getPrincipal() instanceof OidcUser oidc)) throw new IllegalStateException("OIDC required");
-                        var principal=identities.authorizedLinkedIn(oidc.getIssuer().toString(),oidc.getSubject());
+                        var principal=identities.assessmentLinkedIn(oidc.getIssuer().toString(),oidc.getSubject(),oidc.getEmail(),oidc.getEmailVerified());
                         login.establish(principal,req,res);
                         res.sendRedirect("/?auth=success");
                     } catch (RuntimeException ex) {

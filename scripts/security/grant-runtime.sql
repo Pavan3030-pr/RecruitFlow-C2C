@@ -15,3 +15,5 @@ GRANT DELETE ON resumes TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION acquire_demo_signup_slot(),provision_demo_workspace(UUID,UUID),purge_expired_demo_workspaces(INTEGER) TO :"runtime_role";
 -- Dedicated Gmail connectivity test; no production provider secrets stored here.
 GRANT SELECT,INSERT,UPDATE ON gmail_test_attempts TO :"runtime_role";
+
+GRANT EXECUTE ON FUNCTION claim_assessment_owner(TEXT) TO :"runtime_role";

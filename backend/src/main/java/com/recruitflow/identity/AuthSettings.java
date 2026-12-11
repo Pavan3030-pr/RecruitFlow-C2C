@@ -21,10 +21,11 @@ public final class AuthSettings {
                         @Value("${app.auth.linkedin-client-id}") String clientId,
                         @Value("${app.auth.linkedin-client-secret}") String clientSecret,
                         @Value("${server.servlet.session.cookie.secure}") boolean secureCookie) {
-        if (!Set.of("DEMO", "AUTHORIZED_TEST").contains(mode)) throw new IllegalStateException("Invalid application mode");
-        if (demoEnabled && !mode.equals("DEMO")) throw new IllegalStateException("Demo login forbidden outside demo mode");
-        if (linkedinEnabled && (!mode.equals("AUTHORIZED_TEST") || demoEnabled || clientId.isBlank() || clientSecret.isBlank()))
+        if (!Set.of("DEMO", "AUTHORIZED_TEST", "ASSESSMENT").contains(mode)) throw new IllegalStateException("Invalid application mode");
+        if (demoEnabled && !Set.of("DEMO","ASSESSMENT").contains(mode)) throw new IllegalStateException("Demo login forbidden outside demo mode");
+        if (linkedinEnabled && (!Set.of("AUTHORIZED_TEST","ASSESSMENT").contains(mode) || (demoEnabled && !mode.equals("ASSESSMENT")) || clientId.isBlank() || clientSecret.isBlank()))
             throw new IllegalStateException("LinkedIn requires authorized-test mode and configured credentials");
+        if(mode.equals("ASSESSMENT")&&(!demoEnabled||!linkedinEnabled))throw new IllegalStateException("Assessment requires isolated demo and owner login");
         URI uri = URI.create(baseUrl);
         boolean loopback = Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost() == null ? "" : uri.getHost());
         if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null ||

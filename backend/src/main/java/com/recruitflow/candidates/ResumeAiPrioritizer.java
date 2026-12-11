@@ -29,8 +29,8 @@ public class ResumeAiPrioritizer {
   try{
    // Only canonical dictionary terms leave the server. No personal data, resume prose or source text.
    String prompt="Return a JSON array containing exactly these verified skill names, ordered by relevance to the required skill names. Do not add or remove any skill. Verified: "+json.writeValueAsString(skills)+". Required: "+json.writeValueAsString(evidence.required());
-   String body=json.writeValueAsString(Map.of("model",model,"messages",List.of(Map.of("role","user","content",prompt)),"max_tokens",400,"temperature",0));
-   var req=HttpRequest.newBuilder(URI.create("https://openrouter.ai/api/v1/chat/completions")).timeout(Duration.ofSeconds(12)).header("Authorization","Bearer "+key).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+   String body=json.writeValueAsString(Map.of("model",model,"messages",List.of(Map.of("role","user","content",prompt)),"max_tokens",160,"temperature",0));
+   var req=HttpRequest.newBuilder(URI.create("https://openrouter.ai/api/v1/chat/completions")).timeout(Duration.ofSeconds(30)).header("Authorization","Bearer "+key).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
    var response=http.send(req,HttpResponse.BodyHandlers.ofInputStream());
    try(var input=response.body()){
     if(response.statusCode()!=200)throw new IllegalStateException("Free model unavailable");

@@ -18,7 +18,7 @@ public class ApprovedFeedSource implements JobSourcePort {
  public final UUID workspaceId;
  public ApprovedFeedSource(ObjectMapper json,AuthSettings auth,@Value("${app.approved-feed.url}") String url,
  @Value("${app.approved-feed.token}") String token,@Value("${app.approved-feed.workspace-id}") String workspace){
-  if(!"AUTHORIZED_TEST".equals(auth.mode)||auth.demoEnabled)throw new IllegalStateException("Authorized feed requires private deployment");
+  if(!Set.of("AUTHORIZED_TEST","ASSESSMENT").contains(auth.mode)||(auth.demoEnabled&&!"ASSESSMENT".equals(auth.mode)))throw new IllegalStateException("Authorized feed requires private deployment");
   this.json=json;this.endpoint=validate(url);this.token=token;this.workspaceId=UUID.fromString(workspace);
   if(token.isBlank()||token.chars().anyMatch(Character::isISOControl))throw new IllegalStateException("Approved feed credentials required");
  }

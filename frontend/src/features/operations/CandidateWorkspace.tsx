@@ -44,6 +44,6 @@ export default function CandidateWorkspace({session,onExpired,link}:Props){
  </>}
  </Panel></div>
  {selected&&<><Panel title="Consent history">{events.length?<DataTable caption="Recorded consent events" columns={['Event','Reason','Version','Time']} rows={events.map(e=>({id:e.id,cells:[e.event,e.reason,e.candidateVersion,formatDate(e.occurredAt)]}))}/>:<p className="small">No consent events loaded.</p>}</Panel>
- {selected.consentState==='GRANTED'&&selected.synthetic?<ResumeWorkspace key={selected.id+':'+selected.version} candidate={selected} canWrite={canWrite} onExpired={onExpired} link={link}/>:<State title="Resume access blocked" description="Current synthetic consent is required."/>}</>}
+ {selected.consentState==='GRANTED'&&selected.synthetic?<ResumeWorkspace key={selected.id+':'+selected.version} candidate={selected} canWrite={canWrite} canUseAi={session.workspaceMode==='AUTHORIZED_TEST'&&session.role==='OWNER'} onExpired={onExpired} link={link}/>:<State title="Resume access blocked" description="Current synthetic consent is required."/>}</>}
  </>;
 }

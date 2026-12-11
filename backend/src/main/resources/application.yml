@@ -38,6 +38,7 @@ app:
     base-url: ${APP_BASE_URL:http://localhost:5173}
     linkedin-client-id: ${LINKEDIN_CLIENT_ID:}
     linkedin-client-secret: ${LINKEDIN_CLIENT_SECRET:}
+    owner-email: ${LINKEDIN_OWNER_EMAIL:${GMAIL_TEST_SENDER:}}
   gmail-test:
     enabled: ${GMAIL_TEST_ENABLED:false}
     workspace-id: ${GMAIL_TEST_WORKSPACE_ID:}

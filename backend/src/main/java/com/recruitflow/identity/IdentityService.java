@@ -13,11 +13,12 @@ import java.util.UUID;
 public class IdentityService {
     private final JdbcTemplate jdbc;
     private final AuthSettings settings;
+    @org.springframework.beans.factory.annotation.Value("${app.auth.owner-email:}") private String ownerEmail;
     public IdentityService(JdbcTemplate jdbc, AuthSettings settings) { this.jdbc = jdbc; this.settings = settings; }
 
     @Transactional
     public WorkspacePrincipal createDemo() {
-        if (!settings.demoEnabled || !settings.mode.equals("DEMO")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!settings.demoEnabled || !java.util.Set.of("DEMO","ASSESSMENT").contains(settings.mode)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         UUID user = UUID.randomUUID(), workspace = UUID.randomUUID();
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT provision_demo_workspace(?,?)",Boolean.class,workspace,user)))
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Demo workspace capacity reached");
@@ -38,6 +39,25 @@ public class IdentityService {
         return matches.getFirst();
     }
 
+    /**
+     * Only called after the framework validates the signed ID token, nonce and issuer.
+     * Missing or false email verification fails closed. First matching account binds the
+     * fixed owner workspace permanently to its provider subject.
+     */
+    @Transactional
+    public WorkspacePrincipal assessmentLinkedIn(String issuer,String subject,String email,Boolean verified) {
+        if(!"ASSESSMENT".equals(settings.mode))return authorizedLinkedIn(issuer,subject);
+        if(!settings.linkedinEnabled||!"https://www.linkedin.com".equals(issuer)||subject==null||subject.isBlank()||subject.length()>255||
+            !Boolean.TRUE.equals(verified)||ownerEmail==null||ownerEmail.isBlank()||
+            email==null||!ownerEmail.strip().equalsIgnoreCase(email.strip()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT claim_assessment_owner(?)",Boolean.class,subject)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var p=authorizedLinkedIn(issuer,subject);
+        if(!p.workspaceId().equals(UUID.fromString("7cd78218-50a9-4794-965a-15cd507f2e44"))||!"OWNER".equals(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return p;
+    }
+
     @Transactional(readOnly = true)
     public WorkspacePrincipal requireCurrent(Authentication auth) {
         if (auth == null || !(auth.getPrincipal() instanceof WorkspacePrincipal p))
@@ -45,10 +65,10 @@ public class IdentityService {
         List<WorkspacePrincipal> matches = jdbc.query("""
             SELECT u.id AS user_id,w.id AS workspace_id,u.display_name,m.role,w.mode
             FROM memberships m JOIN users u ON u.id=m.user_id JOIN workspaces w ON w.id=m.workspace_id
-            WHERE m.user_id=? AND m.workspace_id=? AND w.mode=?
+            WHERE m.user_id=? AND m.workspace_id=? AND (w.mode=? OR ?='ASSESSMENT')
               AND (w.mode<>'DEMO' OR w.created_at>CURRENT_TIMESTAMP-INTERVAL '30 days')
             """, (rs,n) -> new WorkspacePrincipal(rs.getObject("user_id",UUID.class),rs.getObject("workspace_id",UUID.class),
-                rs.getString("display_name"),rs.getString("role"),rs.getString("mode")),p.userId(),p.workspaceId(),settings.mode);
+                rs.getString("display_name"),rs.getString("role"),rs.getString("mode")),p.userId(),p.workspaceId(),settings.mode,settings.mode);
         if (matches.size()!=1) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return matches.getFirst();
     }

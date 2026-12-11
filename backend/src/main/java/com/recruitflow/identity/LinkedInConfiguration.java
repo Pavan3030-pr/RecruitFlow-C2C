@@ -21,7 +21,7 @@ public class LinkedInConfiguration {
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
             .redirectUri(settings.baseUrl + "/login/oauth2/code/linkedin")
-            .scope("openid","profile")
+            .scope(settings.mode.equals("ASSESSMENT")?new String[]{"openid","profile","email"}:new String[]{"openid","profile"})
             .authorizationUri("https://www.linkedin.com/oauth/v2/authorization")
             .tokenUri("https://www.linkedin.com/oauth/v2/accessToken")
             .jwkSetUri("https://www.linkedin.com/oauth/openid/jwks")

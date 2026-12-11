@@ -29,7 +29,7 @@ public class GmailTestTransport {
         @Value("${app.gmail-test.refresh-token}") String refreshToken,
         @Value("${app.gmail-test.sender}") String sender,
         @Value("${app.gmail-test.recipient}") String recipient){
-        if(!"AUTHORIZED_TEST".equals(auth.mode)||auth.demoEnabled||clientId.isBlank()||secret.isBlank()||refreshToken.isBlank())throw new IllegalStateException("Gmail test requires dedicated authorized mode and credentials");
+        if(!Set.of("AUTHORIZED_TEST","ASSESSMENT").contains(auth.mode)||(auth.demoEnabled&&!"ASSESSMENT".equals(auth.mode))||clientId.isBlank()||secret.isBlank()||refreshToken.isBlank())throw new IllegalStateException("Gmail test requires dedicated authorized mode and credentials");
         this.json=json;this.workspaceId=UUID.fromString(workspace);this.clientId=clientId;this.secret=secret;this.refreshToken=refreshToken;
         this.sender=ContactEmail.canonical(sender).orElseThrow(()->new IllegalStateException("Invalid sender"));
         this.recipient=ContactEmail.canonical(recipient).orElseThrow(()->new IllegalStateException("Invalid test recipient"));

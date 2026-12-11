@@ -22,7 +22,7 @@ public class ResumeService {
     private record Stored(UUID jobId,long candidateVersion,long jobVersion,String policyVersion,String output,String hash,boolean approved){}
     private void operator(WorkspacePrincipal p){
         if(!Set.of("OWNER","OPERATOR").contains(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if(!"DEMO".equals(p.workspaceMode()))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Real resume processing is not enabled");
+        if(!"DEMO".equals(p.workspaceMode())&&!("AUTHORIZED_TEST".equals(p.workspaceMode())&&"OWNER".equals(p.role())))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Synthetic resume access requires owner");
     }
     private void lock(WorkspacePrincipal p){
         jdbc.queryForObject("SELECT id FROM workspaces WHERE id=? FOR UPDATE",UUID.class,p.workspaceId());
@@ -64,7 +64,7 @@ public class ResumeService {
     }
     private record Job(String text,long version){}
     private Job job(WorkspacePrincipal p,UUID id){
-        return one(jdbc.query("SELECT title,description,version FROM jobs WHERE workspace_id=? AND id=? AND source_mode='DEMO'",(r,n)->new Job(r.getString("title")+" "+r.getString("description"),r.getLong("version")),p.workspaceId(),id));
+        return one(jdbc.query("SELECT title,description,version FROM jobs WHERE workspace_id=? AND id=? AND source_mode=?",(r,n)->new Job(r.getString("title")+" "+r.getString("description"),r.getLong("version")),p.workspaceId(),id,p.workspaceMode()));
     }
     @Transactional
     public Preview match(WorkspacePrincipal p,UUID candidate,UUID resume,UUID jobId){return match(p,candidate,resume,jobId,false);}
@@ -74,7 +74,7 @@ public class ResumeService {
         lock(p);var c=consent(p,candidate);var r=read(p,candidate,resume);var j=job(p,jobId);
         if(jdbc.queryForObject("SELECT count(*) FROM resume_matches WHERE workspace_id=? AND candidate_id=? AND resume_id=?",Integer.class,p.workspaceId(),candidate,resume)>=50)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Match limit reached");
         var m=ResumeMatcher.match(j.text(),r.originalText());String version=ResumeMatcher.VERSION;
-        if(useAi){var provider=ai.getIfAvailable();if(provider==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model prioritization not configured");try{m=provider.prioritize(m,r.originalText());version=ResumeAiPrioritizer.VERSION;}catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model result unavailable or invalid; no fallback claimed");}}
+        if(useAi){if(!"AUTHORIZED_TEST".equals(p.workspaceMode())||!"OWNER".equals(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"AI provider is reserved for the authorized assessment owner");var provider=ai.getIfAvailable();if(provider==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model prioritization not configured");try{m=provider.prioritize(m,r.originalText());version=ResumeAiPrioritizer.VERSION;}catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model result unavailable or invalid; no fallback claimed");}}
         UUID id=UUID.randomUUID();
         String hash=TemplateRenderer.hash(id.toString(),r.contentHash(),jobId.toString(),Long.toString(c.version()),Long.toString(j.version()),version,m.output());
         jdbc.update("""

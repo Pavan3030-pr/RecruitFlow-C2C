@@ -27,7 +27,7 @@ public class CandidateService {
     }
     private void operator(WorkspacePrincipal p){
         if(!Set.of("OWNER","OPERATOR").contains(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if(!"DEMO".equals(p.workspaceMode()))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Real candidate enrollment not enabled");
+        if(!"DEMO".equals(p.workspaceMode())&&!("AUTHORIZED_TEST".equals(p.workspaceMode())&&"OWNER".equals(p.role())))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Synthetic candidate access requires owner");
     }
     private void lock(WorkspacePrincipal p){
         jdbc.queryForObject("SELECT id FROM workspaces WHERE id=? FOR UPDATE",UUID.class,p.workspaceId());
