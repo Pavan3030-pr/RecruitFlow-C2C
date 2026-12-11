@@ -58,6 +58,21 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  dependency-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # OSV Scanner v2.7.1; pinned action commit, fail on known vulnerabilities or scanner errors.
+      - name: Scan Maven and npm dependencies
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932
+        with:
+          scan-args: |-
+            --lockfile=backend/pom.xml
+            --lockfile=frontend/package-lock.json
+
   compose-smoke:
     needs: backend
     runs-on: ubuntu-latest
