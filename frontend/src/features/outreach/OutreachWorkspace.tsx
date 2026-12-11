@@ -13,6 +13,7 @@ export default function OutreachWorkspace({session,onExpired,link}:Props){
  const [contacts,setContacts]=useState<Contact[]>([]),[candidates,setCandidates]=useState<Candidate[]>([]),[templates,setTemplates]=useState<Template[]>([]);
  const [contactCursor,setContactCursor]=useState<string|null>(null),[candidateCursor,setCandidateCursor]=useState<string|null>(null);
  const [contactId,setContactId]=useState(''),[candidateId,setCandidateId]=useState(''),[templateId,setTemplateId]=useState('');
+ const [batchIds,setBatchIds]=useState<string[]>([]);
  const [drafts,setDrafts]=useState<Page<DraftSummary>|null>(null),[attempts,setAttempts]=useState<Page<Attempt>|null>(null),[dc,setDc]=useState<string|null>(null),[ac,setAc]=useState<string|null>(null);
  const [draft,setDraft]=useState<Draft|null>(null),[subject,setSubject]=useState(''),[body,setBody]=useState(''),[approveAck,setApproveAck]=useState(false),[sendAck,setSendAck]=useState(false);
  const [attempt,setAttempt]=useState<Attempt|null>(null),[thread,setThread]=useState<Thread|null>(null),[eventAck,setEventAck]=useState(false);
@@ -42,6 +43,10 @@ export default function OutreachWorkspace({session,onExpired,link}:Props){
  function create(){if(!canWrite||changed&&!window.confirm('Discard unsaved changes to the current draft?'))return;const c=contacts.find(x=>x.associationId===contactId);if(!c||!candidates.some(x=>x.id===candidateId)||!templates.some(x=>x.id===templateId))return;
   void perform(async signal=>{showDraft(await request<Draft>('/api/v1/drafts',{method:'POST',body:{jobId:c.jobId,contactId:c.contactId,candidateId,templateId},signal}));setNotice('Draft created. Review the exact message before approval.');refreshLists()})
  }
+ function batch(){
+  const c=contacts.find(x=>x.associationId===contactId);if(!canWrite||!c||!templateId||!batchIds.length||batchIds.length>10||changed&&!window.confirm('Discard unsaved changes?'))return;
+  void perform(async signal=>{const result=await request<Draft[]>('/api/v1/drafts/batch',{method:'POST',body:{jobId:c.jobId,contactId:c.contactId,candidateIds:batchIds,templateId},signal});if(result.length)showDraft(result[0]);setNotice(result.length+' synthetic drafts prepared or reused. Review every draft individually; nothing sent.');setBatchIds([]);refreshLists()});
+ }
  function save(){if(!draft||!canWrite||!validMessage(subject,body))return;const d=draft;void perform(async signal=>{showDraft(await request<Draft>('/api/v1/drafts/'+d.id,{method:'PUT',body:{...confirmation(d),subject,body},signal}));setNotice('New revision saved. Prior approval is no longer valid.');refreshLists()})}
  function approve(){if(!draft||!canWrite||changed||!approveAck||draft.state!=='DRAFT')return;const d=draft;void perform(async signal=>{showDraft(await request<Draft>('/api/v1/drafts/'+d.id+'/approve',{method:'POST',body:confirmation(d),signal}));setNotice('Exact saved revision approved. Nothing has been sent.');refreshLists()})}
  async function loadThread(a:Attempt,signal:AbortSignal){setAttempt(a);setThread(null);setEventAck(false);setThread(await request<Thread>('/api/v1/outreach/attempts/'+a.id+'/conversation',{signal}))}
@@ -68,6 +73,7 @@ export default function OutreachWorkspace({session,onExpired,link}:Props){
  <label className="field">Versioned demo template<select aria-label="Versioned demo template" required value={templateId} disabled={busy} onChange={e=>setTemplateId(e.target.value)}><option value="">Choose template</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name} · v{t.revision}</option>)}</select></label>
  <button type="submit" disabled={busy||!contactId||!candidateId||!templateId}>Generate draft</button>
  </form>
+ <details><summary>Prepare multiple candidate drafts (simulation only)</summary><div className="operations-form"><p className="small">Choose up to ten consenting synthetic candidates for the selected contact and template. No batch sending.</p>{candidates.map(c=><label className="check-field" key={c.id}><input type="checkbox" checked={batchIds.includes(c.id)} disabled={busy||(!batchIds.includes(c.id)&&batchIds.length>=10)} onChange={e=>setBatchIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/>{c.name}</label>)}<button type="button" disabled={busy||!contactId||!templateId||!batchIds.length} onClick={batch}>Prepare selected candidate drafts</button></div></details>
  {!contacts.length&&<p className="small">No currently approved contacts. {link('/contacts','Review contacts')}</p>}
  {!candidates.length&&<p className="small">No consenting synthetic candidates. {link('/candidates','View candidates')}</p>}
  {contactCursor&&<button className="secondary-action" disabled={busy} onClick={()=>void perform(async signal=>{const p=await request<Page<Contact>>('/api/v1/contacts?effectiveState=APPROVED&limit=100&cursor='+encodeURIComponent(contactCursor),{signal});setContacts(old=>[...old,...p.items.filter(isOutreachReady)]);setContactCursor(p.nextCursor)})}>Load more approved contacts</button>}

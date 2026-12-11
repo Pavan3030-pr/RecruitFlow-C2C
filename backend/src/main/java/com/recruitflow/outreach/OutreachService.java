@@ -102,6 +102,20 @@ public class OutreachService {
         jdbc.update("INSERT INTO drafts(id,workspace_id,job_id,contact_id,candidate_id,state,revision,created_by) VALUES(?,?,?,?,?,'DRAFT',1,?)",id,p.workspaceId(),job,contact,candidate,p.userId());
         revision(p,id,1,template,e,subject,body);return read(p,id);
     }
+    @Transactional
+    public List<Draft> prepareBatch(WorkspacePrincipal p,UUID job,UUID contact,List<UUID> candidateIds,UUID template){
+        op(p);demo(p);
+        if(candidateIds==null||candidateIds.isEmpty()||candidateIds.size()>10||candidateIds.stream().anyMatch(Objects::isNull)||new HashSet<>(candidateIds).size()!=candidateIds.size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select 1–10 distinct consenting synthetic candidates");
+        lock(p);
+        List<Draft> result=new ArrayList<>();
+        for(UUID candidate:candidateIds){
+            var existing=jdbc.queryForList("SELECT id FROM drafts WHERE workspace_id=? AND job_id=? AND contact_id=? AND candidate_id=? AND kind='INITIAL' AND state<>'SUBMITTED' ORDER BY created_at DESC LIMIT 1",UUID.class,p.workspaceId(),job,contact,candidate);
+            if(!existing.isEmpty()){result.add(read(p,existing.getFirst()));continue;}
+            result.add(create(p,job,contact,candidate,template));
+        }
+        return List.copyOf(result);
+    }
     private void verifyRevision(Draft d,Integer revision,String hash){
         if(revision==null||revision!=d.revision()||hash==null||!hash.equals(d.contentHash()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft revision changed");
     }

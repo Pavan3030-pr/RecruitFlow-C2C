@@ -27,5 +27,11 @@ public class ResumeController {
             .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=tailored-synthetic-resume.docx")
             .body(ResumeDocument.docx(approved));
     }
+    @GetMapping("/{resume}/pdf")
+    public ResponseEntity<byte[]> pdf(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume,@RequestParam UUID matchId){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=tailored-synthetic-resume.pdf")
+            .body(ResumePdf.render(resumes.export(identity.requireCurrent(a),candidate,resume,matchId)));
+    }
     @DeleteMapping("/{resume}") public ResponseEntity<Void> delete(Authentication a,@PathVariable UUID candidate,@PathVariable UUID resume){resumes.delete(identity.requireCurrent(a),candidate,resume);return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();}
 }

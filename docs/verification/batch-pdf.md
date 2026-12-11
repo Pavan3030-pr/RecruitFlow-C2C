@@ -1,0 +1,2 @@
+# Batch preparation and PDF
+Synthetic batch draft preparation uses a bounded maximum of 10 distinct consenting candidates, reuses unsent initial drafts, retains workspace scoping and requires individual approval. No batch delivery. PDF export uses PDFBox 3.0.8 from exact approved text; original input remains plain text, with newly generated PDF formatting. Standard font limitations are explicit, DOCX remains available. No external emails, model or provider activation.
