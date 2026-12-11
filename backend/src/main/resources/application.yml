@@ -10,7 +10,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    enabled: true
+    enabled: ${FLYWAY_ENABLED:true}
     clean-disabled: true
     user: ${MIGRATION_DB_USER:${DB_USER:recruitflow}}
     password: ${MIGRATION_DB_PASSWORD:${DB_PASSWORD}}

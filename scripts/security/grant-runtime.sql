@@ -8,6 +8,8 @@ GRANT INSERT ON discovery_runs,jobs,run_posts,contacts,job_contacts,suppressions
 GRANT UPDATE ON discovery_runs,jobs,job_contacts,candidates,drafts,approvals,resume_matches TO :"runtime_role";
 -- A column-level UPDATE privilege is required by SELECT ... FOR UPDATE on workspaces.
 GRANT UPDATE(name) ON workspaces TO :"runtime_role";
+-- Required by the canonical-contact ON CONFLICT no-op update.
+GRANT UPDATE(email_key) ON contacts TO :"runtime_role";
 GRANT DELETE ON resumes TO :"runtime_role";
 -- No direct write access to security_events or the quota table. Seed and purge run as migration owner.
 GRANT EXECUTE ON FUNCTION acquire_demo_signup_slot(),provision_demo_workspace(UUID,UUID),purge_expired_demo_workspaces(INTEGER) TO :"runtime_role";

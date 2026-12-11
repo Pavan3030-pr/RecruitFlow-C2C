@@ -1,0 +1,9 @@
+# Ephemeral CI only; never use these credentials in deployment.
+services:
+  backend:
+    environment:
+      DB_USER: recruitflow_ci_runtime
+      DB_PASSWORD: ci-runtime-only-password
+      FLYWAY_ENABLED: "false"
+      REQUIRE_RESTRICTED_DB_ROLE: "true"
+      DEMO_RETENTION_ENABLED: "true"

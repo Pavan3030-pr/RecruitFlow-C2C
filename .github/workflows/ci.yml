@@ -112,9 +112,15 @@ jobs:
       - name: Verify restricted database privileges
         run: |
           set -euo pipefail
-          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recruitflow -d recruitflow -c 'CREATE ROLE recruitflow_ci_runtime NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS'
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recruitflow -d recruitflow -c 'CREATE ROLE recruitflow_ci_runtime LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS PASSWORD $ci-runtime-only-password$'
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -v runtime_role=recruitflow_ci_runtime -U recruitflow -d recruitflow < scripts/security/grant-runtime.sql
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -v runtime_role=recruitflow_ci_runtime -U recruitflow -d recruitflow < scripts/security/verify-runtime.sql
+      - name: Exercise application under restricted database login
+        run: |
+          set -euo pipefail
+          docker compose -f compose.yaml -f compose.ci.yaml -f compose.restricted-ci.yaml up -d --no-deps --force-recreate backend
+          docker compose restart frontend
+          bash scripts/security/restricted-runtime-smoke.sh
       - name: Show service status
         if: always()
         run: docker compose ps
