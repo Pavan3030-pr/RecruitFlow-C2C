@@ -86,7 +86,8 @@ jobs:
 
   compose-smoke:
     needs: backend
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 supports Ubuntu 24.04, not the ubuntu-latest 26.04 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       DB_USER: recruitflow
