@@ -157,3 +157,13 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .outreach-notice strong{color:var(--accent);font-size:12px;letter-spacing:.05em}
 @media(max-width:1023px){.outreach-editor{grid-template-columns:1fr}.outreach-form{grid-template-columns:1fr 1fr}}
 @media(max-width:767px){.outreach-form{grid-template-columns:1fr}.outreach-form button{width:100%}}
+
+/* M18 operational workspaces */
+.operations-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:18px;align-items:start}
+.operations-form{display:grid;gap:12px}
+.operations-form textarea{min-height:120px}
+.resume-original{max-height:320px;overflow:auto;padding:14px;background:var(--canvas);border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px}
+.resume-score{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
+.skill-chips{display:flex;flex-wrap:wrap;gap:6px}
+.audit-ref{font:11px ui-monospace,monospace;overflow-wrap:anywhere}
+@media(max-width:1023px){.operations-grid{grid-template-columns:1fr}}

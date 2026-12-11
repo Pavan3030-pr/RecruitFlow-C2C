@@ -54,7 +54,8 @@ class AuthenticationIntegrationTest {
             assertThat(field(a.request("POST","/api/v1/auth/demo",a.csrf()).body(),"workspaceId")).isEqualTo(ws);
             assertThat(a.request("GET","/api/v1/jobs",null).statusCode()).isEqualTo(200);
             assertThat(a.request("GET","/api/v1/outreach/attempts",null).statusCode()).isEqualTo(200);
-            assertThat(a.request("GET","/api/v1/audit",null).statusCode()).isEqualTo(403);
+            assertThat(a.request("GET","/api/v1/audit",null).statusCode()).isEqualTo(200);
+            assertThat(b.request("GET","/api/v1/audit/unknown",null).statusCode()).isEqualTo(403);
             assertThat(a.request("POST","/api/v1/auth/logout",a.csrf()).statusCode()).isEqualTo(204);
             assertThat(a.request("GET","/api/v1/session",null).statusCode()).isEqualTo(401);
             assertThat(b.request("GET","/api/v1/session",null).statusCode()).isEqualTo(200);
