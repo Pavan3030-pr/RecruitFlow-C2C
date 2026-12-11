@@ -39,7 +39,7 @@ public class OutreachService {
     @Transactional(readOnly=true)
     public List<Template> templates(WorkspacePrincipal p){return jdbc.query("SELECT * FROM templates WHERE workspace_id=? ORDER BY name,revision DESC LIMIT 100",OutreachService::template,p.workspaceId());}
     @Transactional(readOnly=true)
-    public List<Candidate> candidates(WorkspacePrincipal p){return jdbc.query("SELECT * FROM candidates WHERE workspace_id=? ORDER BY id LIMIT 100",OutreachService::candidate,p.workspaceId());}
+    public List<Candidate> candidates(WorkspacePrincipal p){return jdbc.query("SELECT * FROM candidates WHERE workspace_id=? AND deleted_at IS NULL ORDER BY id LIMIT 100",OutreachService::candidate,p.workspaceId());}
     @Transactional
     public Template createTemplate(WorkspacePrincipal p,String name,String subject,String body){
         // Only owners create template revisions; demo operator uses supplied labelled template.
@@ -52,7 +52,7 @@ public class OutreachService {
         return new Template(id,name.trim(),revision,subject,body,true);
     }
     private Evidence evidence(WorkspacePrincipal p,UUID job,UUID contact,UUID candidate){
-        var c=one(jdbc.query("SELECT * FROM candidates WHERE workspace_id=? AND id=?",OutreachService::candidate,p.workspaceId(),candidate));
+        var c=one(jdbc.query("SELECT * FROM candidates WHERE workspace_id=? AND id=? AND deleted_at IS NULL",OutreachService::candidate,p.workspaceId(),candidate));
         if(!"GRANTED".equals(c.consentState())||!c.synthetic())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Candidate consent or mode invalid");
         Instant now=clock.instant();
         return one(jdbc.query("""
