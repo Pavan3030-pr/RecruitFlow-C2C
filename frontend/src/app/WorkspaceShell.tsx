@@ -6,6 +6,9 @@ import {ApiError,request,type Page} from '../lib/api/client';
 import {routes,resolveRoute,type Route} from './routes';
 import {Panel,State,Pill,DataTable} from '../components/WorkspaceComponents';
 import Dashboard from '../features/dashboard/Dashboard';
+import DiscoveryWorkspace from '../features/discovery/DiscoveryWorkspace';
+import JobDetail from '../features/discovery/JobDetail';
+import {jobIdFromPath} from '../features/discovery/model';
 type Props={session:Session;capabilities:Capabilities|null;busy:boolean;error:string;onLogout:()=>void;onSessionExpired:()=>void};
 const icons:Record<string,ReactNode>={
  overview:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
@@ -64,7 +67,7 @@ function Settings({session,capabilities}:{session:Session;capabilities:Capabilit
 export default function WorkspaceShell({session,capabilities,busy,error,onLogout,onSessionExpired}:Props){
  const [path,setPath]=useState(window.location.pathname),[menu,setMenu]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null),menuButton=useRef<HTMLButtonElement>(null);
- const route=resolveRoute(path);
+ const route=resolveRoute(path);const jobId=jobIdFromPath(path);
  useEffect(()=>{const pop=()=>{setPath(window.location.pathname);setMenu(false)};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
  useEffect(()=>{if(path==='/'||path==='/login'){window.history.replaceState(null,'','/overview');setPath('/overview')}},[path]);
  useEffect(()=>{document.title=(route?.label??'Page not found')+' · RecruitFlow C2C';heading.current?.focus({preventScroll:true})},[route,path]);
@@ -78,8 +81,8 @@ export default function WorkspaceShell({session,capabilities,busy,error,onLogout
   <aside id="workspace-navigation" className={'app-sidebar'+(menu?' open':'')}><div className="wordmark">RecruitFlow<span>C2C / OPERATIONS</span></div>
   <nav aria-label="Workspace navigation"><p className="nav-label">Workspace</p><div className="nav-list">{routes.map(r=><a key={r.path} className="nav-link" href={r.path} aria-current={route?.path===r.path?'page':undefined} onClick={e=>navigate(e,r.path)}><Icon name={r.icon}/>{r.label}</a>)}</div></nav>
   <div className="app-account"><p className="account-name">{session.displayName}</p><p className="small">{session.role} · {session.workspaceMode==='DEMO'?'Assessment workspace':'Authorized test'}</p><button className="secondary-action" disabled={busy} onClick={onLogout}>{busy?'Signing out…':'Sign out'}</button></div></aside>
-  <main id="workspace-main" className="app-content"><header className="page-head"><div><h1 ref={heading} tabIndex={-1}>{route?.label??'Page not found'}</h1><p className="muted">{route?.description??'This workspace route does not exist.'}</p></div><div className="mode"><strong>{session.workspaceMode==='DEMO'?'DEMO WORKSPACE':'AUTHORIZED TEST'}</strong><span>{session.workspaceMode==='DEMO'?'Synthetic records · No real outreach':'External delivery not configured'}</span></div></header>
+  <main id="workspace-main" className="app-content"><header className="page-head"><div><h1 ref={heading} tabIndex={-1}>{jobId?'Opportunity review':route?.label??'Page not found'}</h1><p className="muted">{route?.description??'This workspace route does not exist.'}</p></div><div className="mode"><strong>{session.workspaceMode==='DEMO'?'DEMO WORKSPACE':'AUTHORIZED TEST'}</strong><span>{session.workspaceMode==='DEMO'?'Synthetic records · No real outreach':'External delivery not configured'}</span></div></header>
   {error&&<p className="auth-error" role="alert">{error}</p>}
-  <div className="page-body">{!route?<State title="Return to your workspace" action={link('/overview','Go to overview',true)}/>:route.path==='/overview'?<Dashboard session={session} capabilities={capabilities} onExpired={expired} link={link}/>:route.path==='/settings'?<Settings session={session} capabilities={capabilities}/>:<Preview key={route.path} route={route} onExpired={expired}/>}</div>
+  <div className="page-body">{!route?<State title="Return to your workspace" action={link('/overview','Go to overview',true)}/>:route.path==='/overview'?<Dashboard session={session} capabilities={capabilities} onExpired={expired} link={link}/>:route.path==='/jobs'?(jobId?<JobDetail key={jobId} id={jobId} session={session} onExpired={expired} link={link}/>:<DiscoveryWorkspace session={session} capabilities={capabilities} onExpired={expired} link={link}/>):route.path==='/settings'?<Settings session={session} capabilities={capabilities}/>:<Preview key={route.path} route={route} onExpired={expired}/>}</div>
   </main></div>
 }

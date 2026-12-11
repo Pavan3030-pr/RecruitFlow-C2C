@@ -32,7 +32,7 @@ public class DiscoveryService {
         this.providers=Map.copyOf(registry);
     }
     public record Run(UUID id,String status,String source,Instant clockAt,Map<String,Integer> counts,String errorCode){}
-    public record Job(UUID id,String source,String externalId,String sourceUrl,String title,String description,Instant publishedAt,String country,String region,String contractEvidence,String decision,String sourceMode,List<String> reasons,Instant evaluatedAt){}
+    public record Job(UUID id,String source,String externalId,String sourceUrl,String title,String description,Instant publishedAt,String country,String region,String contractEvidence,String decision,String sourceMode,List<String> reasons,Instant evaluatedAt,String contactCaptureState){}
     public record Page(List<Job> items,String nextCursor,Instant asOf){}
     private static OffsetDateTime utc(Instant t){return t==null?null:t.atOffset(ZoneOffset.UTC);}
     private static Instant instant(ResultSet r,String key)throws SQLException{var t=r.getObject(key,OffsetDateTime.class);return t==null?null:t.toInstant();}
@@ -52,7 +52,7 @@ public class DiscoveryService {
                 reasons.add(0,temporal);
             }
         }
-        return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),published,r.getString("country"),r.getString("region"),r.getString("contract_evidence"),decision,r.getString("source_mode"),List.copyOf(reasons),asOf);
+        return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),published,r.getString("country"),r.getString("region"),r.getString("contract_evidence"),decision,r.getString("source_mode"),List.copyOf(reasons),asOf,r.getString("contact_capture_state"));
     }
     @Transactional
     public Run discover(WorkspacePrincipal p,String source,String keyword,int limit){

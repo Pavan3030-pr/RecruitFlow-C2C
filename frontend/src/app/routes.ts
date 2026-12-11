@@ -1,3 +1,4 @@
+import {jobIdFromPath} from '../features/discovery/model.ts';
 export const routes=[
   {path:'/overview',label:'Overview',description:'Monitor discovery, review and simulated outreach.',icon:'overview'},
   {path:'/jobs',label:'Job discovery',description:'Browse discovered jobs and their eligibility evidence.',icon:'jobs'},
@@ -11,5 +12,5 @@ export const routes=[
 export type Route=typeof routes[number];
 export function resolveRoute(path:string):Route|undefined{
   const normalized=path.replace(/\/+$/,'')||'/';
-  return routes.find(r=>r.path===(normalized==='/'||normalized==='/login'?'/overview':normalized));
+  return routes.find(r=>r.path===(normalized==='/'||normalized==='/login'?'/overview':jobIdFromPath(normalized)?'/jobs':normalized));
 }

@@ -96,3 +96,34 @@ a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .queue-title{font-size:14px;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:1150px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-split{grid-template-columns:1fr}}
 @media(max-width:480px){.metric-grid{gap:10px}.metric-card{padding:14px;min-height:124px;gap:8px}.metric-value{font-size:26px}.funnel-row{gap:8px}.dashboard-split{gap:12px}}
+
+/* M15 — discovery controls and evidence */
+.field{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600;color:var(--ink)}
+.field input,.field select,.field textarea{width:100%;min-width:0;min-height:44px;padding:10px 12px;background:var(--canvas);border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);font-weight:400}
+.field textarea{resize:vertical;min-height:90px}
+.search-grid{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:12px}
+.filter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,180px) auto;align-items:end;gap:12px}
+.keyword-row{display:flex;gap:6px;flex-wrap:wrap}
+.keyword-button{background:var(--surface);color:var(--muted);border:1px solid var(--line);font-size:12px;padding:8px 12px;min-height:44px}
+.keyword-button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.rule-note{font-size:12px;color:var(--muted);line-height:1.6}
+.run-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.run-summary div{background:var(--canvas);border:1px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:5px}
+.run-summary strong{font-size:20px;font-variant-numeric:tabular-nums}
+.table-link{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:var(--accent);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.job-cards{display:none}
+.job-card{display:grid;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px;min-width:0}
+.job-card dl,.evidence-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
+.job-card dt,.evidence-grid dt{font-size:12px;color:var(--muted);margin-bottom:3px}
+.job-card dd,.evidence-grid dd{font-size:14px;margin:0;overflow-wrap:anywhere}
+.pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pagination .card-actions{gap:8px}
+.evidence-split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+.evidence-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+.source-text{font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
+.evidence-list{display:grid;gap:10px;padding:0;list-style:none;margin:0}
+.evidence-list li{border-bottom:1px solid var(--line);padding:8px 0;display:grid;gap:3px}
+.contact-evidence{display:grid;gap:12px;border:1px solid var(--line);border-radius:6px;padding:14px;overflow-wrap:anywhere}
+.contact-evidence h3{font-size:15px;margin:0;font-weight:650}
+@media(max-width:1023px){.evidence-split{grid-template-columns:1fr}.search-grid,.filter-grid{grid-template-columns:1fr 1fr}.search-grid>.field,.filter-grid>.field:first-child{grid-column:1/-1}}
+@media(max-width:767px){.discovery-table{display:none}.job-cards{display:grid;gap:10px}.search-grid,.filter-grid{grid-template-columns:1fr}.search-grid>.field,.filter-grid>.field:first-child{grid-column:auto}.run-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.search-grid button,.filter-grid button{width:100%}.evidence-grid{grid-template-columns:1fr}}
