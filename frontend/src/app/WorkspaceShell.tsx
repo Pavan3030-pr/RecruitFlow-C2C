@@ -40,7 +40,7 @@ function GmailConnectivity(){
  const [view,setView]=useState<{recipient:string;state:string;replyObserved:boolean}|null>(null),[busy,setBusy]=useState(false),[approved,setApproved]=useState(false),[notice,setNotice]=useState('');
  async function call(action:''|'send'|'sync'){
   if(busy)return;setBusy(true);setNotice('');
-  try{setView(await request<{recipient:string;state:string;replyObserved:boolean}>('/api/v1/integrations/gmail-test'+(action?'/'+action:''),action?{method:'POST',body:action==='send'?{recipient:view?.recipient,confirmation:'SEND TEST'}:undefined}:{}));setApproved(false);}
+  try{setView(await request<{recipient:string;state:string;replyObserved:boolean}>('/api/v1/integrations/gmail-test'+(action?'/'+action:''),action?{method:'POST',signal:AbortSignal.timeout(30000),body:action==='send'?{recipient:view?.recipient,confirmation:'SEND TEST'}:undefined}:{}));setApproved(false);}
   catch{setNotice('Gmail test unavailable or request not confirmed. Do not retry sending an uncertain message.');}
   finally{setBusy(false);}
  }
