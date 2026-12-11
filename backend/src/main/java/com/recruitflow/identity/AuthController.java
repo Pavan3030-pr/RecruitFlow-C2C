@@ -18,6 +18,7 @@ public class AuthController {
     private final AuthSettings settings;
     private final DemoLoginLimiter limiter;
     private final PersistentDemoQuota quota;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<com.recruitflow.discovery.ApprovedFeedSource> approvedFeed;
     public AuthController(IdentityService identities,SessionLogin login,AuthSettings settings,DemoLoginLimiter limiter,PersistentDemoQuota quota) {
         this.identities=identities; this.login=login; this.settings=settings; this.limiter=limiter; this.quota=quota;
     }
@@ -32,7 +33,7 @@ public class AuthController {
     public ResponseEntity<Map<String,Object>> capabilities() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "demoLogin",settings.demoEnabled,"linkedinLogin",settings.linkedinEnabled,
-            "linkedinPostSearch",false,"externalEmailDelivery",false,"mode",settings.mode));
+            "linkedinPostSearch",false,"approvedJobSearch",approvedFeed.getIfAvailable()!=null,"externalEmailDelivery",false,"mode",settings.mode));
     }
     @PostMapping("/auth/demo")
     public ResponseEntity<SessionView> demo(Authentication auth,HttpServletRequest request,HttpServletResponse response) {

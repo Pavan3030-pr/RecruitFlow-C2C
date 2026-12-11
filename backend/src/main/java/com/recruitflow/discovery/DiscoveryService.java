@@ -66,6 +66,7 @@ public class DiscoveryService {
         Instant now=clock.instant(); UUID run=UUID.randomUUID();
         jdbc.update("INSERT INTO discovery_runs(id,workspace_id,actor_id,source,query,clock_at,status) VALUES(?,?,?,?,?,?,'RUNNING')",run,p.workspaceId(),p.userId(),source,keyword.trim(),utc(now));
         var provider=providers.get(source);
+        if(provider instanceof ApprovedFeedSource feed&&!feed.workspaceId.equals(p.workspaceId())){finish(p,run,"FAILED","SOURCE_NOT_CONFIGURED");return readRun(p,run);}
         if(provider==null){finish(p,run,"FAILED","SOURCE_NOT_CONFIGURED");return readRun(p,run);}
         List<JobSourcePort.SourcePost> records;
         try{records=provider.search(keyword.trim(),limit,now);if(records==null||records.size()>limit)throw new IllegalStateException("Invalid provider result");}

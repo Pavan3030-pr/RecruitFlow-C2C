@@ -1,5 +1,5 @@
 export type Session = { userId:string; workspaceId:string; displayName:string; role:'OWNER'|'OPERATOR'|'REVIEWER'; workspaceMode:'DEMO'|'AUTHORIZED_TEST' };
-export type Capabilities = { demoLogin:boolean; linkedinLogin:boolean; linkedinPostSearch:boolean; externalEmailDelivery:boolean; mode:string };
+export type Capabilities = { demoLogin:boolean; linkedinLogin:boolean; linkedinPostSearch:boolean; approvedJobSearch?:boolean; externalEmailDelivery:boolean; mode:string };
 const jsonHeaders = { Accept:'application/json' };
 async function read<T>(path:string, signal?:AbortSignal):Promise<T> {
   const r=await fetch(path,{credentials:'same-origin',headers:jsonHeaders,cache:'no-store',signal});

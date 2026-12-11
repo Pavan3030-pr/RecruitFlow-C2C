@@ -44,12 +44,13 @@ public class OutreachService {
     public Template createTemplate(WorkspacePrincipal p,String name,String subject,String body){
         // Only owners create template revisions; demo operator uses supplied labelled template.
         if(!"OWNER".equals(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        demo(p);if(name==null||name.isBlank()||name.length()>120||name.chars().anyMatch(Character::isISOControl))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if(!Set.of("DEMO","AUTHORIZED_TEST").contains(p.workspaceMode()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(name==null||name.isBlank()||name.length()>120||name.chars().anyMatch(Character::isISOControl))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         TemplateRenderer.validateTemplate(subject,body);lock(p);
         Integer revision=jdbc.queryForObject("SELECT coalesce(max(revision),0)+1 FROM templates WHERE workspace_id=? AND name=?",Integer.class,p.workspaceId(),name.trim());
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO templates(id,workspace_id,name,revision,subject_template,body_template,demo) VALUES(?,?,?,?,?,?,true)",id,p.workspaceId(),name.trim(),revision,subject,body);
-        return new Template(id,name.trim(),revision,subject,body,true);
+        jdbc.update("INSERT INTO templates(id,workspace_id,name,revision,subject_template,body_template,demo) VALUES(?,?,?,?,?,?,?)",id,p.workspaceId(),name.trim(),revision,subject,body,"DEMO".equals(p.workspaceMode()));
+        return new Template(id,name.trim(),revision,subject,body,"DEMO".equals(p.workspaceMode()));
     }
     private Evidence evidence(WorkspacePrincipal p,UUID job,UUID contact,UUID candidate){
         var c=one(jdbc.query("SELECT * FROM candidates WHERE workspace_id=? AND id=? AND deleted_at IS NULL",OutreachService::candidate,p.workspaceId(),candidate));

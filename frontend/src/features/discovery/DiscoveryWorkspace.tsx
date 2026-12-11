@@ -13,7 +13,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
  const mutation=useRef<AbortController|null>(null);
  const [importText,setImportText]=useState(''),[permission,setPermission]=useState(false),[importBusy,setImportBusy]=useState(false),[importNotice,setImportNotice]=useState('');
  const source=session.workspaceMode==='DEMO'?'DEMO':'APPROVED';
- const canRun=session.role!=='REVIEWER'&&(source==='DEMO'||capabilities?.linkedinPostSearch===true);
+ const canRun=session.role!=='REVIEWER'&&(source==='DEMO'||capabilities?.approvedJobSearch===true);
  useEffect(()=>()=>mutation.current?.abort(),[]);
  useEffect(()=>{
   let active=true;const c=new AbortController();const t=window.setTimeout(()=>c.abort(),12000);
@@ -59,7 +59,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
     <button type="button" className="secondary-action" disabled={!canRun||running} onClick={()=>void discover(true)}>Run all 7 keywords</button>
    </form>
    <div className="keyword-row" aria-label="Suggested search keywords">{keywords.map(k=><button type="button" className="keyword-button" key={k} aria-pressed={keyword===k} disabled={running} onClick={()=>setKeyword(k)}>{k}</button>)}</div>
-   <p className="rule-note">Source: {source==='DEMO'?'Synthetic demo fixture':'Approved provider'} · Eligibility: rolling 24 hours · United States · Java developer · C2C. Rejected and review results remain visible for transparency.</p>
+   <p className="rule-note">Source: {source==='DEMO'?'Synthetic demo fixture':'Authorized provider feed'} · Eligibility: rolling 24 hours · United States · Java developer · C2C. Rejected and review results remain visible for transparency.</p>
    {!canRun&&<p className="auth-error" role="status">{session.role==='REVIEWER'?'Reviewer access is read-only.':'Approved job search is not configured; no synthetic fallback is used.'}</p>}
    {progress&&<p role="status">{progress}</p>}
    {runError&&<State title={runError} error/>}

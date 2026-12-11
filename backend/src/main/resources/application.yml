@@ -46,3 +46,8 @@ app:
     refresh-token: ${GMAIL_TEST_REFRESH_TOKEN:}
     sender: ${GMAIL_TEST_SENDER:}
     recipient: ${GMAIL_TEST_RECIPIENT:}
+  approved-feed:
+    enabled: ${APPROVED_FEED_ENABLED:false}
+    url: ${APPROVED_FEED_URL:}
+    token: ${APPROVED_FEED_TOKEN:}
+    workspace-id: ${APPROVED_FEED_WORKSPACE_ID:}
