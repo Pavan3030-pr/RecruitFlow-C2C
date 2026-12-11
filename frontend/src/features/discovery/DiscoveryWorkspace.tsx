@@ -12,7 +12,7 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
  const [loading,setLoading]=useState(true),[running,setRunning]=useState(false),[error,setError]=useState(''),[runError,setRunError]=useState(''),[runs,setRuns]=useState<{keyword:string;run:Run}[]>([]),[progress,setProgress]=useState('');
  const mutation=useRef<AbortController|null>(null);
  const [importText,setImportText]=useState(''),[permission,setPermission]=useState(false),[importBusy,setImportBusy]=useState(false),[importNotice,setImportNotice]=useState('');
- const [single,setSingle]=useState({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'US',region:'',contractEvidence:''});
+ const [single,setSingle]=useState({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'',region:'',contractEvidence:''});
  const [singlePermission,setSinglePermission]=useState(false),[extract,setExtract]=useState(false);
  const setField=(key:keyof typeof single,value:string)=>setSingle(old=>({...old,[key]:value}));
  const source=session.workspaceMode==='DEMO'?'DEMO':'APPROVED';
@@ -58,9 +58,9 @@ export default function DiscoveryWorkspace({session,capabilities,onExpired,link}
   setImportBusy(true);setImportNotice('');
   try{
    const publishedAt=new Date(single.publishedAt).toISOString();
-   const run=await request<Run>('/api/v1/discovery/import-text',{method:'POST',body:{...single,publishedAt,permissionConfirmed:true,contactExtractionPermitted:extract}});
+   const run=await request<Run>('/api/v1/discovery/import-text',{method:'POST',body:{...single,country:single.country.trim()||null,publishedAt,permissionConfirmed:true,contactExtractionPermitted:extract}});
    setRuns([{keyword:'Authorized record import',run}]);setImportNotice('Record imported. Inspect eligibility and application-contact evidence before review.');apply('','');
-   setSingle({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'US',region:'',contractEvidence:''});setSinglePermission(false);setExtract(false);
+   setSingle({externalId:'',sourceUrl:'',title:'',description:'',publishedAt:'',country:'',region:'',contractEvidence:''});setSinglePermission(false);setExtract(false);
   }catch(e){if(e instanceof ApiError&&e.status===401)onExpired();else setImportNotice('Import rejected or unavailable. Check original source details.');}
   finally{setImportBusy(false);}
  }

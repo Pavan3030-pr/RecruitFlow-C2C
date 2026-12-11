@@ -13,7 +13,8 @@ public final class ApplicationContactExtractor {
   if(text==null||text.length()>12000)return List.of();
   Map<String,JobSourcePort.ApplicationContact> result=new LinkedHashMap<>();
   for(String line:text.split("\\R")){
-   if(!APPLICATION.matcher(line).find()||NEGATIVE.matcher(line).find())continue;
+   String instruction=EMAIL.matcher(line).replaceAll("[mailbox]");
+   if(!APPLICATION.matcher(instruction).find()||NEGATIVE.matcher(instruction).find())continue;
    var m=EMAIL.matcher(line);while(m.find()&&result.size()<10){
     ContactEmail.canonical(m.group()).filter(e->!e.endsWith(".invalid")&&!e.endsWith("@example.com")&&!e.endsWith("@example.org")&&!e.endsWith("@example.net"))
      .ifPresent(e->result.putIfAbsent(e,new JobSourcePort.ApplicationContact("Application contact",e,"Source-designated application mailbox",true)));
