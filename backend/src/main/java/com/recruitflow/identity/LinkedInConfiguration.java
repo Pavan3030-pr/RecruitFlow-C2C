@@ -54,6 +54,10 @@ public class LinkedInConfiguration {
         return factory;
     }
     @Bean
+    org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient<org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest> linkedInTokenClient(tools.jackson.databind.ObjectMapper json){
+        return new LinkedInTokenClient(json);
+    }
+    @Bean
     OAuth2AuthorizedClientService linkedInClients(ClientRegistrationRepository registrations) {
         return new InMemoryOAuth2AuthorizedClientService(registrations);
     }

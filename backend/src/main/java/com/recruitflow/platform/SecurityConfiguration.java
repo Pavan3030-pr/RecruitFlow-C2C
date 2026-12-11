@@ -31,7 +31,8 @@ public class SecurityConfiguration {
     SecurityFilterChain filterChain(HttpSecurity http, AuthSettings settings, IdentityService identities,
             SessionLogin login, SecurityContextRepository contexts, CsrfTokenRepository csrf,
             ObjectProvider<ClientRegistrationRepository> registrationProvider,
-            ObjectProvider<OAuth2AuthorizedClientService> clientProvider) throws Exception {
+            ObjectProvider<OAuth2AuthorizedClientService> clientProvider,
+            ObjectProvider<org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient<org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest>> tokenClientProvider) throws Exception {
         http.securityContext(c -> c.securityContextRepository(contexts).requireExplicitSave(true))
             .csrf(c -> c.csrfTokenRepository(csrf))
             .requestCache(c -> c.disable())
@@ -62,6 +63,7 @@ public class SecurityConfiguration {
             var registrations=registrationProvider.getObject();
             var clients=clientProvider.getObject();
             http.oauth2Login(o -> o.clientRegistrationRepository(registrations).authorizedClientService(clients)
+                .tokenEndpoint(t -> t.accessTokenResponseClient(tokenClientProvider.getObject()))
                 .successHandler((req,res,auth) -> {
                     try {
                         if (!(auth.getPrincipal() instanceof OidcUser oidc)) throw new IllegalStateException("OIDC required");
@@ -77,7 +79,7 @@ public class SecurityConfiguration {
                 })
                 .failureHandler((req,res,error) -> {
                     String code=error instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException oauthFailure?oauthFailure.getError().getErrorCode():"other";
-                    LOG.warn("LinkedIn OAuth callback rejected: {}",java.util.Set.of("invalid_id_token","invalid_nonce","invalid_state_parameter","authorization_request_not_found","invalid_token_response","invalid_user_info_response","access_denied","invalid_client","invalid_grant","invalid_request").contains(code)?code:"other");
+                    LOG.warn("LinkedIn OAuth callback rejected: {}",java.util.Set.of("invalid_id_token","invalid_nonce","invalid_state_parameter","authorization_request_not_found","invalid_token_response","invalid_user_info_response","access_denied","invalid_client","invalid_grant","invalid_request","invalid_redirect_uri","invalid_scope","unauthorized_client","unsupported_grant_type","server_error","temporarily_unavailable").contains(code)?code:"other");
                     SecurityContextHolder.clearContext();
                     var session=req.getSession(false); if(session!=null) session.invalidate();
                     res.sendRedirect("/?auth=denied");
