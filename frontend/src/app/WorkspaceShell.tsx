@@ -1,6 +1,7 @@
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import type {MouseEvent,ReactNode} from 'react';
 import type {Session,Capabilities} from '../lib/api/auth';
+import {request} from '../lib/api/client';
 import {fetchHealth,type HealthStatus} from '../lib/api/health';
 import {routes,resolveRoute} from './routes';
 import {Panel,State,Pill} from '../components/WorkspaceComponents';
@@ -35,9 +36,19 @@ function Connection(){
  <p className="small">Liveness does not establish external provider access.</p><button className="secondary-action" disabled={status==='CHECKING'} onClick={()=>{setStatus('CHECKING');setRetry(n=>n+1)}}>Check connection</button>
  </Panel>
 }
+function GmailConnectivity(){
+ const [view,setView]=useState<{recipient:string;state:string;replyObserved:boolean}|null>(null),[busy,setBusy]=useState(false),[approved,setApproved]=useState(false),[notice,setNotice]=useState('');
+ async function call(action:''|'send'|'sync'){
+  if(busy)return;setBusy(true);setNotice('');
+  try{setView(await request<{recipient:string;state:string;replyObserved:boolean}>('/api/v1/integrations/gmail-test'+(action?'/'+action:''),action?{method:'POST',body:action==='send'?{recipient:view?.recipient,confirmation:'SEND TEST'}:undefined}:{}));setApproved(false);}
+  catch{setNotice('Gmail test unavailable or request not confirmed. Do not retry sending an uncertain message.');}
+  finally{setBusy(false);}
+ }
+ return <Panel title="Authorized Gmail connectivity test"><p className="small">Only a pre-approved test mailbox. No recruiter delivery, bulk sending or mailbox-wide reading.</p><button type="button" className="secondary-action" disabled={busy} onClick={()=>void call('')}>Check Gmail test configuration</button>{view&&<><p>Test recipient: {view.recipient}</p><Pill value={view.state}/>{view.state==='READY'&&<><label className="check-field"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I approve one real test email to this consenting mailbox.</label><button disabled={!approved||busy} onClick={()=>void call('send')}>Send one test email</button></>}{view.state==='PROVIDER_ACCEPTED'&&<><p>Provider accepted the message; delivery is not guaranteed. Reply observed: {view.replyObserved?'Yes':'Not yet'}</p><button disabled={busy} onClick={()=>void call('sync')}>Check test thread for reply</button></>}{view.state==='CLAIMED'||view.state==='UNKNOWN'?<p className="small">Outcome uncertain. Automatic resend is blocked.</p>:null}</>}{notice&&<p role="status">{notice}</p>}</Panel>
+}
 function Settings({session,capabilities}:{session:Session;capabilities:Capabilities|null}){
  const values=[['LinkedIn sign-in',capabilities?.linkedinLogin],['LinkedIn post search',capabilities?.linkedinPostSearch],['External email delivery',capabilities?.externalEmailDelivery],['Demo access',capabilities?.demoLogin]] as const;
- return <div className="settings-grid"><Panel title="Integration capabilities">{values.map(([name,value])=><div className="setting-row" key={name}><p>{name}</p><Pill value={value===undefined?'UNKNOWN':value?'ENABLED':'NOT CONFIGURED'}/></div>)}<p className="small">Sign-in permission does not grant post-search permission. Simulated submissions are not real email.</p></Panel><Panel title="Workspace access"><p className="account-name">{session.displayName}</p><div className="setting-row"><p>Role</p><Pill value={session.role}/></div><div className="setting-row"><p>Mode</p><Pill value={session.workspaceMode}/></div><p className="small">Authentication is managed by the server. No credentials are stored in browser storage.</p></Panel><Connection/></div>
+ return <div className="settings-grid"><Panel title="Integration capabilities">{values.map(([name,value])=><div className="setting-row" key={name}><p>{name}</p><Pill value={value===undefined?'UNKNOWN':value?'ENABLED':'NOT CONFIGURED'}/></div>)}<p className="small">Sign-in permission does not grant post-search permission. Simulated submissions are not real email.</p></Panel><Panel title="Workspace access"><p className="account-name">{session.displayName}</p><div className="setting-row"><p>Role</p><Pill value={session.role}/></div><div className="setting-row"><p>Mode</p><Pill value={session.workspaceMode}/></div><p className="small">Authentication is managed by the server. No credentials are stored in browser storage.</p></Panel><Connection/>{session.workspaceMode==='AUTHORIZED_TEST'&&session.role==='OWNER'&&<GmailConnectivity/>}</div>
 }
 export default function WorkspaceShell({session,capabilities,busy,error,onLogout,onSessionExpired}:Props){
  const [path,setPath]=useState(window.location.pathname),[menu,setMenu]=useState(false);
