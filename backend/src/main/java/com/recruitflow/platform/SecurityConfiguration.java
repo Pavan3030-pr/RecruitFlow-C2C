@@ -39,7 +39,8 @@ public class SecurityConfiguration {
                 auth.requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/auth/csrf","/api/v1/auth/capabilities").permitAll();
                 if(settings.demoEnabled) auth.requestMatchers(HttpMethod.POST,"/api/v1/auth/demo").permitAll();
                 if(settings.linkedinEnabled) auth.requestMatchers("/oauth2/authorization/linkedin","/login/oauth2/code/linkedin").permitAll();
-                auth.requestMatchers(HttpMethod.GET,"/api/v1/session").authenticated();
+                auth.requestMatchers(HttpMethod.GET,"/api/v1/session","/api/v1/jobs","/api/v1/jobs/*","/api/v1/discovery/runs/*").authenticated();
+                auth.requestMatchers(HttpMethod.POST,"/api/v1/discovery/runs").authenticated();
                 auth.anyRequest().denyAll();
             })
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))

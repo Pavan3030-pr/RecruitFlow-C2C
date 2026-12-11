@@ -1,0 +1,112 @@
+package com.recruitflow.discovery;
+
+import com.recruitflow.identity.WorkspacePrincipal;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.*;
+
+@Service
+public class DiscoveryService {
+    private final JdbcTemplate jdbc;
+    private final Map<String,JobSourcePort> providers;
+    public DiscoveryService(JdbcTemplate jdbc,List<JobSourcePort> providers){
+        this.jdbc=jdbc;
+        Map<String,JobSourcePort> registry=new HashMap<>();
+        for(var p:providers)if(registry.put(p.source(),p)!=null)throw new IllegalStateException("Duplicate job source");
+        this.providers=Map.copyOf(registry);
+    }
+    public record Run(UUID id,String status,String source,Instant clockAt,Map<String,Integer> counts,String errorCode){}
+    public record Job(UUID id,String source,String externalId,String sourceUrl,String title,String description,Instant publishedAt,String country,String region,String contractEvidence,String decision,String sourceMode){}
+    public record Page(List<Job> items,String nextCursor,Instant asOf){}
+    private static OffsetDateTime utc(Instant t){return t==null?null:t.atOffset(ZoneOffset.UTC);}
+    private static Instant instant(ResultSet r,String key)throws SQLException{var t=r.getObject(key,OffsetDateTime.class);return t==null?null:t.toInstant();}
+    private static Job job(ResultSet r,int i)throws SQLException{
+        return new Job(r.getObject("id",UUID.class),r.getString("source"),r.getString("external_id"),r.getString("source_url"),r.getString("title"),r.getString("description"),instant(r,"published_at"),r.getString("country"),r.getString("region"),r.getString("contract_evidence"),r.getString("classification"),r.getString("source_mode"));
+    }
+    @Transactional
+    public Run discover(WorkspacePrincipal p,String source,String keyword,int limit){
+        if(!Set.of("OWNER","OPERATOR").contains(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if(source==null||!Set.of("DEMO","APPROVED").contains(source)||keyword==null||keyword.isBlank()||keyword.length()>120||limit<1||limit>100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid discovery request");
+        if(!((p.workspaceMode().equals("DEMO")&&source.equals("DEMO"))||(p.workspaceMode().equals("AUTHORIZED_TEST")&&source.equals("APPROVED"))))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Source mode mismatch");
+        // Serialize discovery writes per workspace; database constraints also prevent duplicate source IDs.
+        jdbc.queryForObject("SELECT id FROM workspaces WHERE id=? FOR UPDATE",UUID.class,p.workspaceId());
+        Instant now=Instant.now(); UUID run=UUID.randomUUID();
+        jdbc.update("INSERT INTO discovery_runs(id,workspace_id,actor_id,source,query,clock_at,status) VALUES(?,?,?,?,?,?,'RUNNING')",run,p.workspaceId(),p.userId(),source,keyword.trim(),utc(now));
+        var provider=providers.get(source);
+        if(provider==null){finish(p,run,"FAILED","SOURCE_NOT_CONFIGURED");return readRun(p,run);}
+        List<JobSourcePort.SourcePost> records;
+        try{records=provider.search(keyword.trim(),limit,now);if(records==null||records.size()>limit)throw new IllegalStateException("Invalid provider result");}
+        catch(RuntimeException e){finish(p,run,"FAILED","SOURCE_UNAVAILABLE");return readRun(p,run);}
+        int invalid=0;
+        for(var post:records){
+            if(!valid(post)){invalid++;continue;}
+            UUID jobId=jdbc.queryForObject("""
+                INSERT INTO jobs(id,workspace_id,source,external_id,source_url,title,description,published_at,country,region,contract_evidence,source_mode,last_seen_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(workspace_id,source,external_id) DO UPDATE SET
+                  source_url=EXCLUDED.source_url,title=EXCLUDED.title,description=EXCLUDED.description,published_at=EXCLUDED.published_at,
+                  country=EXCLUDED.country,region=EXCLUDED.region,contract_evidence=EXCLUDED.contract_evidence,
+                  last_seen_at=EXCLUDED.last_seen_at,updated_at=CURRENT_TIMESTAMP,classification='PENDING',reason_codes='',version=jobs.version+1
+                RETURNING id
+                """,UUID.class,UUID.randomUUID(),p.workspaceId(),source,post.externalId(),post.sourceUrl(),post.title(),post.description(),utc(post.publishedAt()),post.country(),post.region(),post.contractEvidence(),p.workspaceMode(),utc(now));
+            jdbc.update("INSERT INTO run_posts(workspace_id,run_id,job_id,decision_snapshot,observed_at) VALUES(?,?,?,'PENDING',?) ON CONFLICT DO NOTHING",p.workspaceId(),run,jobId,utc(now));
+        }
+        finish(p,run,invalid==0?"COMPLETED":"PARTIAL",invalid==0?null:"INVALID_SOURCE_RECORD");
+        return readRun(p,run);
+    }
+    private boolean valid(JobSourcePort.SourcePost p){
+        if(p==null||p.externalId()==null||p.externalId().isBlank()||p.externalId().length()>160||p.title()==null||p.title().isBlank()||p.title().length()>250||p.description()==null||p.description().length()>12000||p.contractEvidence()==null||p.contractEvidence().length()>250||p.country()!=null&&!p.country().matches("[A-Z]{2}")||p.region()!=null&&p.region().length()>160)return false;
+        if(p.sourceUrl()!=null){try{var uri=java.net.URI.create(p.sourceUrl());if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||p.sourceUrl().length()>2048)return false;}catch(IllegalArgumentException ex){return false;}}
+        return true;
+    }
+    private void finish(WorkspacePrincipal p,UUID id,String status,String error){jdbc.update("UPDATE discovery_runs SET status=?,error_code=?,completed_at=CURRENT_TIMESTAMP WHERE workspace_id=? AND id=?",status,error,p.workspaceId(),id);}
+    @Transactional(readOnly=true)
+    public Run readRun(WorkspacePrincipal p,UUID id){
+        var runs=jdbc.query("SELECT id,status,source,clock_at,error_code FROM discovery_runs WHERE workspace_id=? AND id=?",(r,i)->new Run(r.getObject("id",UUID.class),r.getString("status"),r.getString("source"),instant(r,"clock_at"),Map.of(),r.getString("error_code")),p.workspaceId(),id);
+        if(runs.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        Run run=runs.getFirst();
+        Map<String,Integer> counts=new LinkedHashMap<>();for(String key:List.of("processed","pending","eligible","review","rejected"))counts.put(key,0);
+        jdbc.query("SELECT decision_snapshot,count(*) AS n FROM run_posts WHERE workspace_id=? AND run_id=? GROUP BY decision_snapshot",r->{int n=r.getInt("n");counts.put(r.getString("decision_snapshot").toLowerCase(Locale.ROOT),n);counts.merge("processed",n,Integer::sum);},p.workspaceId(),id);
+        return new Run(run.id(),run.status(),run.source(),run.clockAt(),counts,run.errorCode());
+    }
+    @Transactional(readOnly=true)
+    public Job readJob(WorkspacePrincipal p,UUID id){
+        var jobs=jdbc.query("SELECT * FROM jobs WHERE workspace_id=? AND id=?",DiscoveryService::job,p.workspaceId(),id);
+        if(jobs.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return jobs.getFirst();
+    }
+    @Transactional(readOnly=true)
+    public Page list(WorkspacePrincipal p,String keyword,String decision,String cursor,int limit){
+        if(limit<1||limit>100||keyword!=null&&keyword.length()>120||decision!=null&&!Set.of("PENDING","ELIGIBLE","REVIEW","REJECTED").contains(decision))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        // Opaque cursor contains only last UUID and a digest of the current query; never grants access.
+        String filter=Objects.toString(keyword,"")+"\u001f"+Objects.toString(decision,"");
+        String signature=Base64.getUrlEncoder().withoutPadding().encodeToString(filter.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID after=null;
+        if(cursor!=null){try{
+            String[] parts=new String(Base64.getUrlDecoder().decode(cursor),java.nio.charset.StandardCharsets.UTF_8).split(":",2);
+            if(parts.length!=2||!parts[1].equals(signature))throw new IllegalArgumentException();
+            after=UUID.fromString(parts[0]);
+        }catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid cursor");}}
+        StringBuilder sql=new StringBuilder("SELECT * FROM jobs WHERE workspace_id=?");
+        List<Object> args=new ArrayList<>();args.add(p.workspaceId());
+        if(keyword!=null&&!keyword.isBlank()){sql.append(" AND position(lower(?) in lower(title || ' ' || description || ' ' || contract_evidence))>0");args.add(keyword.trim());}
+        if(decision!=null){sql.append(" AND classification=?");args.add(decision);}
+        if(after!=null){sql.append(" AND id>?");args.add(after);}
+        sql.append(" ORDER BY id LIMIT ?");args.add(limit+1);
+        var results=jdbc.query(sql.toString(),DiscoveryService::job,args.toArray());
+        String next=null;
+        if(results.size()>limit){results=new ArrayList<>(results.subList(0,limit));next=Base64.getUrlEncoder().withoutPadding().encodeToString((results.getLast().id()+":"+signature).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        return new Page(results,next,Instant.now());
+    }
+}
