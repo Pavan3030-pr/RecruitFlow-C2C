@@ -22,6 +22,7 @@ public class IdentityService {
         jdbc.update("INSERT INTO workspaces(id,name,mode) VALUES (?, ?, 'DEMO')", workspace, "Assessment workspace");
         jdbc.update("INSERT INTO users(id,issuer,subject,display_name) VALUES (?, ?, ?, ?)", user, "urn:recruitflow:demo", user.toString(), "Demo operator");
         jdbc.update("INSERT INTO memberships(workspace_id,user_id,role) VALUES (?, ?, 'OPERATOR')", workspace, user);
+        jdbc.queryForObject("SELECT seed_demo_outreach(?)", Boolean.class, workspace);
         return new WorkspacePrincipal(user, workspace, "Demo operator", "OPERATOR", "DEMO");
     }
 

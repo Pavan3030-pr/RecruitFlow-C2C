@@ -39,9 +39,9 @@ public class SecurityConfiguration {
                 auth.requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/auth/csrf","/api/v1/auth/capabilities").permitAll();
                 if(settings.demoEnabled) auth.requestMatchers(HttpMethod.POST,"/api/v1/auth/demo").permitAll();
                 if(settings.linkedinEnabled) auth.requestMatchers("/oauth2/authorization/linkedin","/login/oauth2/code/linkedin").permitAll();
-                auth.requestMatchers(HttpMethod.GET,"/api/v1/session","/api/v1/jobs","/api/v1/jobs/*","/api/v1/discovery/runs/*","/api/v1/contacts").authenticated();
-                auth.requestMatchers(HttpMethod.POST,"/api/v1/discovery/runs","/api/v1/jobs/*/contacts/*/review").authenticated();
-                auth.requestMatchers(HttpMethod.PUT,"/api/v1/suppressions/*").authenticated();
+                auth.requestMatchers(HttpMethod.GET,"/api/v1/session","/api/v1/jobs","/api/v1/jobs/*","/api/v1/discovery/runs/*","/api/v1/contacts","/api/v1/templates","/api/v1/candidates","/api/v1/drafts/*","/api/v1/outreach/attempts","/api/v1/outreach/attempts/*").authenticated();
+                auth.requestMatchers(HttpMethod.POST,"/api/v1/discovery/runs","/api/v1/jobs/*/contacts/*/review","/api/v1/templates","/api/v1/drafts","/api/v1/drafts/*/approve","/api/v1/drafts/*/send").authenticated();
+                auth.requestMatchers(HttpMethod.PUT,"/api/v1/suppressions/*","/api/v1/drafts/*").authenticated();
                 auth.anyRequest().denyAll();
             })
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
