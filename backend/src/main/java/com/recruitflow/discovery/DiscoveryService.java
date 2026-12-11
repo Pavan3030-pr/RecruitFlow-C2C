@@ -1,6 +1,7 @@
 package com.recruitflow.discovery;
 
 import com.recruitflow.identity.WorkspacePrincipal;
+import com.recruitflow.contacts.ContactService;
 import com.recruitflow.classification.EligibilityPolicy;
 import java.time.Clock;
 import java.time.Duration;
@@ -22,8 +23,9 @@ public class DiscoveryService {
     private final Map<String,JobSourcePort> providers;
     private final EligibilityPolicy policy;
     private final Clock clock;
-    public DiscoveryService(JdbcTemplate jdbc,List<JobSourcePort> providers,EligibilityPolicy policy,Clock clock){
-        this.policy=policy;this.clock=clock;
+    private final ContactService contacts;
+    public DiscoveryService(JdbcTemplate jdbc,List<JobSourcePort> providers,EligibilityPolicy policy,Clock clock,ContactService contacts){
+        this.policy=policy;this.clock=clock;this.contacts=contacts;
         this.jdbc=jdbc;
         Map<String,JobSourcePort> registry=new HashMap<>();
         for(var p:providers)if(registry.put(p.source(),p)!=null)throw new IllegalStateException("Duplicate job source");
@@ -82,6 +84,7 @@ public class DiscoveryService {
                   last_seen_at=EXCLUDED.last_seen_at,updated_at=CURRENT_TIMESTAMP,classification=EXCLUDED.classification,reason_codes=EXCLUDED.reason_codes,version=jobs.version+1
                 RETURNING id
                 """,UUID.class,UUID.randomUUID(),p.workspaceId(),source,post.externalId(),post.sourceUrl(),post.title(),post.description(),utc(post.publishedAt()),post.country(),post.region(),post.contractEvidence(),p.workspaceMode(),utc(now),decision.status().name(),reasons);
+            contacts.capture(p,jobId,post,now);
             jdbc.update("INSERT INTO run_posts(workspace_id,run_id,job_id,decision_snapshot,reasons_snapshot,observed_at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING",p.workspaceId(),run,jobId,decision.status().name(),reasons,utc(now));
         }
         finish(p,run,invalid==0?"COMPLETED":"PARTIAL",invalid==0?null:"INVALID_SOURCE_RECORD");

@@ -11,7 +11,15 @@ public final class DemoJobSource implements JobSourcePort {
     public String source(){return "DEMO";}
     private SourcePost post(String id,String title,String body,Instant time,String country,String region,String contract){
         String externalId=id+"-"+(time==null?"undated":time.toString().substring(0,10));
-        return new SourcePost(externalId,"https://example.invalid/recruitflow/"+externalId,title,body,time,country,region,contract);
+        List<ApplicationContact> contacts=switch(id){
+            case "DEMO-001" -> List.of(new ApplicationContact("Demo Recruiting","Recruiting@example.invalid","Application contact",true));
+            case "DEMO-002" -> List.of(new ApplicationContact("Demo Recruiting","recruiting@example.invalid","Application contact",true));
+            case "DEMO-003" -> List.of(new ApplicationContact("Demo Staffing","staffing@example.invalid","Application contact",true));
+            case "DEMO-008" -> List.of(new ApplicationContact("Demo Contact","contact@example.invalid","Application contact",false));
+            case "DEMO-010" -> List.of(new ApplicationContact("Invalid fixture","not-an-email","Application contact",true));
+            default -> List.of();
+        };
+        return new SourcePost(externalId,"https://example.invalid/recruitflow/"+externalId,title,body,time,country,region,contract,contacts);
     }
     public List<SourcePost> search(String keyword,int limit,Instant now){
         // Fixed synthetic publication times within each UTC day, never actual LinkedIn posts.
