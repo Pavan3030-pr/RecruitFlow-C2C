@@ -10,3 +10,5 @@
 .idea/
 .vscode/
 backend/ci-artifact/
+deploy/backups/
+artifacts/e2e/

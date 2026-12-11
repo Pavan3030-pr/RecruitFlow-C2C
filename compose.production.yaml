@@ -1,0 +1,89 @@
+# Standalone deployment, not an override of local Compose.
+# Always supply --project-name recruitflow-prod --env-file .env.production.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: recruitflow_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set database bootstrap password}
+      POSTGRES_DB: recruitflow
+    volumes:
+      - prod-db:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recruitflow_admin -d recruitflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  migrate:
+    profiles: ["maintenance"]
+    build: ./backend
+    image: recruitflow-production-backend:local
+    entrypoint: ["java","-Dloader.main=com.recruitflow.platform.DatabaseMigrationMain","-cp","/app/app.jar","org.springframework.boot.loader.launch.PropertiesLauncher"]
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/recruitflow
+      DB_USER: recruitflow_migration
+      DB_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set migration password}
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  backend:
+    build: ./backend
+    image: recruitflow-production-backend:local
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/recruitflow
+      DB_USER: recruitflow_runtime
+      DB_PASSWORD: ${DB_RUNTIME_PASSWORD:?Set runtime password}
+      FLYWAY_ENABLED: "false"
+      REQUIRE_RESTRICTED_DB_ROLE: "true"
+      DEMO_RETENTION_ENABLED: "true"
+      SESSION_COOKIE_SECURE: "true"
+      APP_MODE: DEMO
+      DEMO_LOGIN_ENABLED: "true"
+      LINKEDIN_LOGIN_ENABLED: "false"
+      APP_BASE_URL: https://${PUBLIC_HOST:?Set public DNS name}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError"
+    networks: [data, app]
+    depends_on:
+      db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+  frontend:
+    build: ./frontend
+    image: recruitflow-production-frontend:local
+    restart: unless-stopped
+    networks: [app, edge]
+    depends_on: [backend]
+    security_opt: ["no-new-privileges:true"]
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set public DNS name}
+    ports:
+      - "${HTTP_BIND:-80}:80"
+      - "${HTTPS_BIND:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - prod-caddy-data:/data
+      - prod-caddy-config:/config
+    networks: [edge]
+    depends_on: [frontend]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  data:
+    internal: true
+  app:
+    internal: true
+  edge: {}
+volumes:
+  prod-db:
+  prod-caddy-data:
+  prod-caddy-config:
