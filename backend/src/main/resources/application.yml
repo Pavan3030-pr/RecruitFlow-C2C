@@ -51,3 +51,7 @@ app:
     url: ${APPROVED_FEED_URL:}
     token: ${APPROVED_FEED_TOKEN:}
     workspace-id: ${APPROVED_FEED_WORKSPACE_ID:}
+  resume-ai:
+    enabled: ${RESUME_AI_ENABLED:false}
+    key: ${OPENROUTER_API_KEY:}
+    model: ${RESUME_AI_MODEL:}

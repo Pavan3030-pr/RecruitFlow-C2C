@@ -14,11 +14,12 @@ import java.sql.*;
 public class ResumeService {
     private final JdbcTemplate jdbc;
     private final CandidateService candidates;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<ResumeAiPrioritizer> ai;
     public ResumeService(JdbcTemplate jdbc,CandidateService candidates){this.jdbc=jdbc;this.candidates=candidates;}
     public record Resume(UUID id,String title,String originalText,String contentHash){}
     public record Summary(UUID id,String title,String contentHash){}
     public record Preview(UUID id,UUID jobId,String policyVersion,List<String> required,List<ResumeMatcher.Evidence> matched,List<String> missing,Integer overlapPercent,String output,String outputHash){}
-    private record Stored(UUID jobId,long candidateVersion,long jobVersion,String output,String hash,boolean approved){}
+    private record Stored(UUID jobId,long candidateVersion,long jobVersion,String policyVersion,String output,String hash,boolean approved){}
     private void operator(WorkspacePrincipal p){
         if(!Set.of("OWNER","OPERATOR").contains(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if(!"DEMO".equals(p.workspaceMode()))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Real resume processing is not enabled");
@@ -66,24 +67,28 @@ public class ResumeService {
         return one(jdbc.query("SELECT title,description,version FROM jobs WHERE workspace_id=? AND id=? AND source_mode='DEMO'",(r,n)->new Job(r.getString("title")+" "+r.getString("description"),r.getLong("version")),p.workspaceId(),id));
     }
     @Transactional
-    public Preview match(WorkspacePrincipal p,UUID candidate,UUID resume,UUID jobId){
+    public Preview match(WorkspacePrincipal p,UUID candidate,UUID resume,UUID jobId){return match(p,candidate,resume,jobId,false);}
+    @Transactional
+    public Preview match(WorkspacePrincipal p,UUID candidate,UUID resume,UUID jobId,boolean useAi){
         operator(p);if(jobId==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         lock(p);var c=consent(p,candidate);var r=read(p,candidate,resume);var j=job(p,jobId);
         if(jdbc.queryForObject("SELECT count(*) FROM resume_matches WHERE workspace_id=? AND candidate_id=? AND resume_id=?",Integer.class,p.workspaceId(),candidate,resume)>=50)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Match limit reached");
-        var m=ResumeMatcher.match(j.text(),r.originalText());UUID id=UUID.randomUUID();
-        String hash=TemplateRenderer.hash(id.toString(),r.contentHash(),jobId.toString(),Long.toString(c.version()),Long.toString(j.version()),ResumeMatcher.VERSION,m.output());
+        var m=ResumeMatcher.match(j.text(),r.originalText());String version=ResumeMatcher.VERSION;
+        if(useAi){var provider=ai.getIfAvailable();if(provider==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model prioritization not configured");try{m=provider.prioritize(m,r.originalText());version=ResumeAiPrioritizer.VERSION;}catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Free-model result unavailable or invalid; no fallback claimed");}}
+        UUID id=UUID.randomUUID();
+        String hash=TemplateRenderer.hash(id.toString(),r.contentHash(),jobId.toString(),Long.toString(c.version()),Long.toString(j.version()),version,m.output());
         jdbc.update("""
             INSERT INTO resume_matches(id,workspace_id,candidate_id,resume_id,job_id,candidate_version,job_version,policy_version,matched_skills,missing_skills,required_count,matched_count,output_text,output_hash)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,id,p.workspaceId(),candidate,resume,jobId,c.version(),j.version(),ResumeMatcher.VERSION,String.join(",",m.matched().stream().map(ResumeMatcher.Evidence::skill).toList()),String.join(",",m.missing()),m.required().size(),m.matched().size(),m.output(),hash);
-        return new Preview(id,jobId,ResumeMatcher.VERSION,m.required(),m.matched(),m.missing(),m.score(),m.output(),hash);
+            """,id,p.workspaceId(),candidate,resume,jobId,c.version(),j.version(),version,String.join(",",m.matched().stream().map(ResumeMatcher.Evidence::skill).toList()),String.join(",",m.missing()),m.required().size(),m.matched().size(),m.output(),hash);
+        return new Preview(id,jobId,version,m.required(),m.matched(),m.missing(),m.score(),m.output(),hash);
     }
     private Stored stored(WorkspacePrincipal p,UUID candidate,UUID resume,UUID match){
-        return one(jdbc.query("SELECT * FROM resume_matches WHERE workspace_id=? AND candidate_id=? AND resume_id=? AND id=?",(r,n)->new Stored(id(r,"job_id"),r.getLong("candidate_version"),r.getLong("job_version"),r.getString("output_text"),r.getString("output_hash"),r.getTimestamp("approved_at")!=null),p.workspaceId(),candidate,resume,match));
+        return one(jdbc.query("SELECT * FROM resume_matches WHERE workspace_id=? AND candidate_id=? AND resume_id=? AND id=?",(r,n)->new Stored(id(r,"job_id"),r.getLong("candidate_version"),r.getLong("job_version"),r.getString("policy_version"),r.getString("output_text"),r.getString("output_hash"),r.getTimestamp("approved_at")!=null),p.workspaceId(),candidate,resume,match));
     }
     private void current(WorkspacePrincipal p,UUID candidate,UUID resume,UUID match,Stored m){
         var c=consent(p,candidate);var r=read(p,candidate,resume);var j=job(p,m.jobId());
-        if(c.version()!=m.candidateVersion()||j.version()!=m.jobVersion()||!m.hash().equals(TemplateRenderer.hash(match.toString(),r.contentHash(),m.jobId().toString(),Long.toString(c.version()),Long.toString(j.version()),ResumeMatcher.VERSION,m.output())))
+        if(c.version()!=m.candidateVersion()||j.version()!=m.jobVersion()||!m.hash().equals(TemplateRenderer.hash(match.toString(),r.contentHash(),m.jobId().toString(),Long.toString(c.version()),Long.toString(j.version()),m.policyVersion(),m.output())))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Resume match evidence changed");
     }
     @Transactional
