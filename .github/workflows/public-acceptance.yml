@@ -1,0 +1,51 @@
+name: Public deployment acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-acceptance.yml'
+      - 'scripts/e2e/browser.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: recruitflow-public-acceptance
+  cancel-in-progress: false
+jobs:
+  public-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      E2E_BASE_URL: https://recruitflow-c2c.vercel.app
+      E2E_TOOL_DIR: ${{ runner.temp }}/recruitflow-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify public readiness and synthetic-only capabilities
+        run: |
+          set -euo pipefail
+          ready=false
+          for i in $(seq 1 8); do
+            if curl -fsS --max-time 45 "$E2E_BASE_URL/api/v1/health" | jq -e '.status=="UP"'; then ready=true; break; fi
+            sleep 5
+          done
+          test "$ready" = true
+          curl -fsS --max-time 30 "$E2E_BASE_URL/api/v1/auth/capabilities" | jq -e '.demoLogin==true and .mode=="DEMO" and .linkedinPostSearch==false and .externalEmailDelivery==false'
+          test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$E2E_BASE_URL/api/v1/session")" = 401
+      - name: Install browser tooling
+        run: |
+          npm install --prefix "$E2E_TOOL_DIR" --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$E2E_TOOL_DIR/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run real user flows against Vercel
+        run: node --test --test-concurrency=1 scripts/e2e/browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-browser-diagnostics
+          path: artifacts/e2e/
+          if-no-files-found: warn
+          retention-days: 3

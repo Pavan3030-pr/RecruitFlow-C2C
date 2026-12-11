@@ -5,14 +5,16 @@ import {mkdir,readFile} from 'node:fs/promises';
 import path from 'node:path';
 const require=createRequire(path.join(process.env.E2E_TOOL_DIR??process.cwd(),'package.json'));
 const {chromium}=require('playwright');
-const base='http://localhost:5173';
+const base=process.env.E2E_BASE_URL??'http://localhost:5173';
+assert.ok(['http://localhost:5173','https://recruitflow-c2c.vercel.app'].includes(base),'Only approved local or public assessment origin');
+const publicRun=base.startsWith('https:');
 const artifacts=path.resolve('artifacts/e2e');
 await mkdir(artifacts,{recursive:true});
 async function withBrowser(name,viewport,run){
  const browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport,acceptDownloads:true});
  const page=await context.newPage();
- page.setDefaultTimeout(15000);
+ page.setDefaultTimeout(publicRun?30000:15000);
  const pageErrors=[],external=[];
  page.on('pageerror',e=>pageErrors.push(e.message));
  await context.route('**/*',async route=>{
@@ -36,7 +38,7 @@ const nav=(p,n)=>p.getByRole('navigation',{name:'Workspace navigation'}).getByRo
 const visible=async l=>{await l.waitFor({state:'visible'});};
 async function enabled(l){await l.waitFor({state:'visible'});await l.page().waitForFunction(el=>!el.disabled,await l.elementHandle());}
 async function firstOption(p,label){const l=p.getByRole('combobox',{name:label,exact:true});await l.locator('option').nth(1).waitFor({state:'attached'});await l.selectOption({index:1});}
-async function enter(p){await p.goto(base);await button(p,'Enter demo').click();await visible(heading(p,'Overview'));}
+async function enter(p){await p.goto(base);await button(p,'Enter demo').click();await visible(heading(p,'Overview'));const session=await p.context().request.get(base+'/api/v1/session');assert.equal(session.status(),200);assert.equal((await session.json()).workspaceMode,'DEMO');if(publicRun){const cookies=await p.context().cookies(base);const id=cookies.find(c=>c.name==='JSESSIONID');assert.ok(id?.secure&&id?.httpOnly,'Public session must use secure HTTP-only cookies');}}
 async function api(ctx,url){const r=await ctx.request.get(base+'/api/v1'+url);assert.equal(r.status(),200,url);return r.json()}
 async function discover(p){
  await nav(p,'Job discovery').click();await button(p,'Run all 7 keywords').click();
@@ -48,7 +50,7 @@ async function discover(p){
  await visible(p.getByRole('table',{name:'Stored opportunities'}).getByRole('row').nth(1));
  await visible(p.getByRole('table',{name:'Stored opportunities'}).getByRole('cell',{name:'ELIGIBLE',exact:true}).first());
 }
-test('desktop: discovery, evidence, approval, revision invalidation, simulation, suppression and audit', {timeout:120000},async()=>{
+test('desktop: discovery, evidence, approval, revision invalidation, simulation, suppression and audit', {timeout:publicRun?240000:120000},async()=>{
  await withBrowser('desktop-outreach',{width:1440,height:1000},async(p,ctx,browser)=>{
   await enter(p);await discover(p);
   const row=p.getByRole('table',{name:'Stored opportunities'}).getByRole('row').nth(1);
@@ -97,7 +99,7 @@ test('desktop: discovery, evidence, approval, revision invalidation, simulation,
   assert.equal((await ctx.request.get(base+'/api/v1/session')).status(),401);
  })
 });
-test('desktop: candidate consent, original resume, exact export and deletion', {timeout:120000},async()=>{
+test('desktop: candidate consent, original resume, exact export and deletion', {timeout:publicRun?240000:120000},async()=>{
  await withBrowser('desktop-resume',{width:1440,height:1000},async(p,ctx)=>{
   await enter(p);await discover(p);await nav(p,'Candidates').click();
   await p.getByLabel('Display name',{exact:true}).fill('Synthetic Browser Candidate');
@@ -128,7 +130,7 @@ test('desktop: candidate consent, original resume, exact export and deletion', {
   await visible(p.getByText('Active profile removed, resumes purged, simulated historical evidence retained.',{exact:true}));
  })
 });
-test('mobile: navigation disclosure, keyboard dismissal and responsive job evidence',{timeout:90000},async()=>{
+test('mobile: navigation disclosure, keyboard dismissal and responsive job evidence',{timeout:publicRun?120000:90000},async()=>{
  await withBrowser('mobile-discovery',{width:390,height:844},async(p)=>{
   await enter(p);const menu=button(p,'Menu');await menu.click();
   await visible(nav(p,'Job discovery'));await p.keyboard.press('Escape');
