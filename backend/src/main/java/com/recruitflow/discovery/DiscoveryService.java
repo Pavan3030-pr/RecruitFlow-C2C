@@ -46,7 +46,7 @@ public class DiscoveryService {
                 published.isBefore(asOf.minus(Duration.ofHours(24)))?"STALE":"WITHIN_24H";
             if(!temporal.equals("WITHIN_24H")){
                 decision="REJECTED";
-                reasons.removeIf(r->Set.of("WITHIN_24H","INVALID_TIMESTAMP","STALE","FUTURE_TIMESTAMP").contains(r));
+                reasons.removeIf(reason -> Set.of("WITHIN_24H","INVALID_TIMESTAMP","STALE","FUTURE_TIMESTAMP").contains(reason));
                 reasons.add(0,temporal);
             }
         }
