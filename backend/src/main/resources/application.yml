@@ -12,6 +12,8 @@ spring:
   flyway:
     enabled: true
     clean-disabled: true
+    user: ${MIGRATION_DB_USER:${DB_USER:recruitflow}}
+    password: ${MIGRATION_DB_PASSWORD:${DB_PASSWORD}}
 server:
   port: 8080
   error:
@@ -26,6 +28,9 @@ server:
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:true}
 app:
+  security:
+    retention-enabled: ${DEMO_RETENTION_ENABLED:false}
+    require-restricted-role: ${REQUIRE_RESTRICTED_DB_ROLE:false}
   auth:
     mode: ${APP_MODE:DEMO}
     demo-enabled: ${DEMO_LOGIN_ENABLED:false}

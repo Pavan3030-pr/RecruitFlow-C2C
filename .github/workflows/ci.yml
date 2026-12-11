@@ -109,6 +109,12 @@ jobs:
           csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
           curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/logout"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$base/api/v1/session")" = 401
+      - name: Verify restricted database privileges
+        run: |
+          set -euo pipefail
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U recruitflow -d recruitflow -c 'CREATE ROLE recruitflow_ci_runtime NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS'
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -v runtime_role=recruitflow_ci_runtime -U recruitflow -d recruitflow < scripts/security/grant-runtime.sql
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -v runtime_role=recruitflow_ci_runtime -U recruitflow -d recruitflow < scripts/security/verify-runtime.sql
       - name: Show service status
         if: always()
         run: docker compose ps
