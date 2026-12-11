@@ -1,0 +1,48 @@
+package com.recruitflow.identity;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1")
+public class AuthController {
+    private final IdentityService identities;
+    private final SessionLogin login;
+    private final AuthSettings settings;
+    public AuthController(IdentityService identities,SessionLogin login,AuthSettings settings) {
+        this.identities=identities; this.login=login; this.settings=settings;
+    }
+    record SessionView(UUID userId,UUID workspaceId,String displayName,String role,String workspaceMode) {
+        static SessionView from(WorkspacePrincipal p) {return new SessionView(p.userId(),p.workspaceId(),p.displayName(),p.role(),p.workspaceMode());}
+    }
+    @GetMapping("/auth/csrf")
+    public ResponseEntity<Map<String,String>> csrf(CsrfToken token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("token",token.getToken(),"headerName",token.getHeaderName()));
+    }
+    @GetMapping("/auth/capabilities")
+    public ResponseEntity<Map<String,Object>> capabilities() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+            "demoLogin",settings.demoEnabled,"linkedinLogin",settings.linkedinEnabled,
+            "linkedinPostSearch",false,"externalEmailDelivery",false,"mode",settings.mode));
+    }
+    @PostMapping("/auth/demo")
+    public ResponseEntity<SessionView> demo(Authentication auth,HttpServletRequest request,HttpServletResponse response) {
+        // A repeated request in the same authenticated demo session reuses that workspace.
+        if(auth!=null && auth.getPrincipal() instanceof WorkspacePrincipal)
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SessionView.from(identities.requireCurrent(auth)));
+        var principal=identities.createDemo();
+        login.establish(principal,request,response);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SessionView.from(principal));
+    }
+    @GetMapping("/session")
+    public ResponseEntity<SessionView> session(Authentication auth) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SessionView.from(identities.requireCurrent(auth)));
+    }
+}

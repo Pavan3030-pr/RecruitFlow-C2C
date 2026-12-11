@@ -8,6 +8,6 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false } },
+    proxy: Object.fromEntries(['/api', '/oauth2', '/login/oauth2'].map(path => [path, { target: 'http://127.0.0.1:8080', changeOrigin: false }])),
   },
 });

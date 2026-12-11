@@ -1,24 +1,73 @@
 package com.recruitflow.platform;
 
+import com.recruitflow.identity.AuthSettings;
+import com.recruitflow.identity.IdentityService;
+import com.recruitflow.identity.SessionLogin;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 @Configuration
 public class SecurityConfiguration {
+    @Bean SecurityContextRepository securityContexts() { return new HttpSessionSecurityContextRepository(); }
+    @Bean CsrfTokenRepository csrfTokens() { return new HttpSessionCsrfTokenRepository(); }
+
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) {
-        http.authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
-                .anyRequest().denyAll())
+    SecurityFilterChain filterChain(HttpSecurity http, AuthSettings settings, IdentityService identities,
+            SessionLogin login, SecurityContextRepository contexts, CsrfTokenRepository csrf,
+            ObjectProvider<ClientRegistrationRepository> registrationProvider,
+            ObjectProvider<OAuth2AuthorizedClientService> clientProvider) throws Exception {
+        http.securityContext(c -> c.securityContextRepository(contexts).requireExplicitSave(true))
+            .csrf(c -> c.csrfTokenRepository(csrf))
+            .requestCache(c -> c.disable())
+            .authorizeHttpRequests(auth -> {
+                auth.requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/auth/csrf","/api/v1/auth/capabilities").permitAll();
+                if(settings.demoEnabled) auth.requestMatchers(HttpMethod.POST,"/api/v1/auth/demo").permitAll();
+                if(settings.linkedinEnabled) auth.requestMatchers("/oauth2/authorization/linkedin","/login/oauth2/code/linkedin").permitAll();
+                auth.requestMatchers(HttpMethod.GET,"/api/v1/session").authenticated();
+                auth.anyRequest().denyAll();
+            })
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-            .formLogin(form -> form.disable())
-            .httpBasic(basic -> basic.disable())
-            .logout(logout -> logout.disable());
+            .formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
+            .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
+            .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
+            .logout(l -> l.logoutUrl("/api/v1/auth/logout").invalidateHttpSession(true).clearAuthentication(true)
+                .deleteCookies("JSESSIONID").logoutSuccessHandler((req,res,auth) -> res.setStatus(204)));
+        if(settings.linkedinEnabled) {
+            var registrations=registrationProvider.getObject();
+            var clients=clientProvider.getObject();
+            http.oauth2Login(o -> o.clientRegistrationRepository(registrations).authorizedClientService(clients)
+                .successHandler((req,res,auth) -> {
+                    try {
+                        if (!(auth.getPrincipal() instanceof OidcUser oidc)) throw new IllegalStateException("OIDC required");
+                        var principal=identities.authorizedLinkedIn(oidc.getIssuer().toString(),oidc.getSubject());
+                        login.establish(principal,req,res);
+                        res.sendRedirect("/?auth=success");
+                    } catch (RuntimeException ex) {
+                        SecurityContextHolder.clearContext();
+                        var session=req.getSession(false); if(session!=null) session.invalidate();
+                        res.sendRedirect("/?auth=denied");
+                    } finally { clients.removeAuthorizedClient("linkedin",auth.getName()); }
+                })
+                .failureHandler((req,res,error) -> {
+                    SecurityContextHolder.clearContext();
+                    var session=req.getSession(false); if(session!=null) session.invalidate();
+                    res.sendRedirect("/?auth=denied");
+                }));
+        }
         return http.build();
     }
 }

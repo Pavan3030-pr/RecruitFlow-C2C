@@ -25,3 +25,11 @@ server:
         http-only: true
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:true}
+app:
+  auth:
+    mode: ${APP_MODE:DEMO}
+    demo-enabled: ${DEMO_LOGIN_ENABLED:false}
+    linkedin-enabled: ${LINKEDIN_LOGIN_ENABLED:false}
+    base-url: ${APP_BASE_URL:http://localhost:5173}
+    linkedin-client-id: ${LINKEDIN_CLIENT_ID:}
+    linkedin-client-secret: ${LINKEDIN_CLIENT_SECRET:}

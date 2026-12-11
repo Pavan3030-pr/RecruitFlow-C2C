@@ -1,4 +1,4 @@
-name: M4 foundation CI
+name: RecruitFlow CI
 on:
   push:
     branches: [main]
@@ -74,6 +74,20 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5173/api/v1/jobs)
           test "$code" = 401 || test "$code" = 403
           docker compose exec -T db psql -U recruitflow -d recruitflow -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('workspaces','users','memberships')" | grep -qx 3
+      - name: Verify CSRF and session through proxy
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          trap 'rm -f "$jar"' EXIT
+          base=http://127.0.0.1:5173
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/v1/auth/demo")
+          test "$status" = 403
+          csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
+          curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/demo" | jq -e '.workspaceMode == "DEMO" and .role == "OPERATOR"'
+          curl -fsS -b "$jar" "$base/api/v1/session" | jq -e '.workspaceMode == "DEMO"'
+          csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
+          curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/logout"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$base/api/v1/session")" = 401
       - name: Show service status
         if: always()
         run: docker compose ps
