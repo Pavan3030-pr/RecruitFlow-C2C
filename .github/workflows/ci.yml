@@ -32,6 +32,17 @@ jobs:
           java-version: "21"
           cache: maven
       - run: mvn -B -ntp verify
+      - name: Package verified backend for runtime smoke
+        run: |
+          mkdir -p ci-artifact
+          cp target/recruitflow-backend-0.1.0-SNAPSHOT.jar ci-artifact/app.jar
+          (cd ci-artifact && sha256sum app.jar > app.jar.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-backend-${{ github.sha }}
+          path: backend/ci-artifact/
+          if-no-files-found: error
+          retention-days: 1
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -48,14 +59,22 @@ jobs:
       - run: npm run build
 
   compose-smoke:
+    needs: backend
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       DB_USER: recruitflow
       DB_NAME: recruitflow
       DB_PASSWORD: ci-smoke-only-password
+      COMPOSE_FILE: compose.yaml:compose.ci.yaml
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-backend-${{ github.sha }}
+          path: backend/ci-artifact
+      - name: Verify tested artifact checksum
+        run: cd backend/ci-artifact && sha256sum --check app.jar.sha256
       - name: Build and start local stack
         run: |
           docker compose config --quiet
@@ -85,6 +104,7 @@ jobs:
           csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
           curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/demo" | jq -e '.workspaceMode == "DEMO" and .role == "OPERATOR"'
           curl -fsS -b "$jar" "$base/api/v1/session" | jq -e '.workspaceMode == "DEMO"'
+          curl -fsS -b "$jar" "$base/api/v1/candidates" | jq -e '.items | length == 1 and .[0].synthetic == true and .[0].consentState == "GRANTED"'
           csrf=$(curl -fsS -c "$jar" -b "$jar" "$base/api/v1/auth/csrf" | jq -r .token)
           curl -fsS -c "$jar" -b "$jar" -H "X-CSRF-TOKEN: $csrf" -X POST "$base/api/v1/auth/logout"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$base/api/v1/session")" = 401

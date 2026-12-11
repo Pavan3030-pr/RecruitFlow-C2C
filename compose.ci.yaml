@@ -1,0 +1,6 @@
+# CI-only override. Uses the verified JAR from this workflow run.
+services:
+  backend:
+    build:
+      context: ./backend
+      target: ci-runtime
