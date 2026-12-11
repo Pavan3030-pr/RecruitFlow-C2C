@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Verify public readiness and synthetic-only capabilities
+      - name: Verify public readiness and assessment capabilities
         run: |
           set -euo pipefail
           ready=false
@@ -33,7 +33,7 @@ jobs:
             sleep 5
           done
           test "$ready" = true
-          curl -fsS --max-time 30 "$E2E_BASE_URL/api/v1/auth/capabilities" | jq -e '.demoLogin==true and .mode=="DEMO" and .linkedinPostSearch==false and .externalEmailDelivery==false'
+          curl -fsS --max-time 30 "$E2E_BASE_URL/api/v1/auth/capabilities" | jq -e '.demoLogin==true and .mode=="ASSESSMENT" and .linkedinLogin==true and .linkedinPostSearch==false and .externalEmailDelivery==false'
           test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$E2E_BASE_URL/api/v1/session")" = 401
       - name: Install browser tooling
         env:

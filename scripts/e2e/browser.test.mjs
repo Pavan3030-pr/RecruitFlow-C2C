@@ -53,6 +53,8 @@ async function discover(p){
 test('desktop: discovery, evidence, approval, revision invalidation, simulation, suppression and audit', {timeout:publicRun?240000:120000},async()=>{
  await withBrowser('desktop-outreach',{width:1440,height:1000},async(p,ctx,browser)=>{
   await enter(p);await discover(p);
+  const csvDownload=p.waitForEvent('download');await button(p,'Download current page CSV').click();
+  const jobCsv=await csvDownload;assert.equal(jobCsv.suggestedFilename(),'recruitflow-jobs-page.csv');assert.ok((await readFile(await jobCsv.path(),'utf8')).includes('ELIGIBLE'));
   const row=p.getByRole('table',{name:'Stored opportunities'}).getByRole('row').nth(1);
   await row.getByRole('link',{name:'View evidence'}).click();
   await visible(heading(p,'Opportunity review'));
@@ -85,6 +87,11 @@ test('desktop: discovery, evidence, approval, revision invalidation, simulation,
   await button(p,'Record simulated opt-out').click();
   await visible(p.getByText('Synthetic opt-out recorded; mailbox suppressed.',{exact:true}));
   const summary=await api(ctx,'/analytics/summary');assert.equal(summary.messages.simulated,1);assert.ok(summary.contacts.suppressed>=1);
+  await nav(p,'Overview').click();
+  for(const [label,filename,marker] of [['Download HTML analytics','recruitflow-analytics.html','not real email deliveries'],['Download analytics CSV','recruitflow-analytics.csv','SIMULATED']]){
+   await enabled(button(p,label));const pending=p.waitForEvent('download');await button(p,label).click();const report=await pending;assert.equal(report.suggestedFilename(),filename);
+   const content=await readFile(await report.path(),'utf8');assert.ok(content.toLowerCase().includes(marker.toLowerCase().replace('simulated','simulation'))||content.toLowerCase().includes(marker.toLowerCase()));
+  }
   await nav(p,'Activity').click();await p.getByRole('combobox',{name:'Activity category',exact:true}).selectOption('SECURITY');
   await visible(p.getByRole('table',{name:'Workspace activity, latest first'}).getByText('LOCAL ATTEMPT SIMULATED',{exact:true}));
   await nav(p,'Templates').click();await visible(heading(p,'Versioned templates'));
@@ -121,6 +128,11 @@ test('desktop: candidate consent, original resume, exact export and deletion', {
   const downloaded=p.waitForEvent('download');await button(p,'Download approved text').click();
   const d=await downloaded;assert.equal(d.suggestedFilename(),'tailored-synthetic-resume.txt');
   const output=await readFile(await d.path(),'utf8');assert.ok(output.includes('Skills: Java, Spring Boot, SQL'));
+  for(const [format,signature] of [['DOCX','PK'],['PDF','%PDF']]){
+   const pending=p.waitForEvent('download');await button(p,'Download approved '+format).click();const exported=await pending;
+   assert.equal(exported.suggestedFilename(),'tailored-synthetic-resume.'+format.toLowerCase());
+   const bytes=await readFile(await exported.path());assert.ok(bytes.subarray(0,signature.length).toString()===signature);
+  }
   await p.getByLabel('Delete this resume and its match records.').check();await button(p,'Remove resume').click();
   await visible(p.getByText('Resume removed.',{exact:true}));
   await p.getByLabel('Consent decision reason').fill('Synthetic consent withdrawn');await button(p,'Withdraw consent').click();
@@ -142,4 +154,19 @@ test('mobile: navigation disclosure, keyboard dismissal and responsive job evide
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile horizontal page overflow');
   await p.getByRole('link',{name:'Back to discovery'}).click();await visible(heading(p,'Job discovery'));
  })
+});
+
+if(publicRun)test('public: OAuth redirect and private provider access guards',{timeout:60000},async()=>{
+ const browser=await chromium.launch({headless:true});const ctx=await browser.newContext();
+ try{
+  const oauth=await ctx.request.get(base+'/oauth2/authorization/linkedin',{maxRedirects:0});assert.equal(oauth.status(),302);
+  const url=new URL(oauth.headers().location);assert.equal(url.origin,'https://www.linkedin.com');assert.equal(url.pathname,'/oauth/v2/authorization');assert.equal(url.searchParams.get('redirect_uri'),base+'/login/oauth2/code/linkedin');assert.ok(url.searchParams.get('state'));assert.ok(url.searchParams.get('nonce'));assert.ok(url.searchParams.get('scope').split(' ').includes('email'));
+  const p=await ctx.newPage();await enter(p);
+  for(const endpoint of ['/integrations/gmail-test','/integrations/ai-test']){
+   const r=await ctx.request.get(base+'/api/v1'+endpoint);assert.equal(r.status(),403,'Public demo cannot access private integrations');
+  }
+  await nav(p,'Settings').click();await visible(heading(p,'Integration capabilities'));
+  assert.equal(await heading(p,'Authorized Gmail connectivity test').count(),0);
+  assert.equal(await heading(p,'Free AI provider test').count(),0);
+ }finally{await browser.close()}
 });
