@@ -9,14 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 import java.sql.*;
+import java.time.*;
 
 @Service
 public class ResumeService {
     private final JdbcTemplate jdbc;
     private final CandidateService candidates;
+    private final Clock clock;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<ResumeAiPrioritizer> ai;
-    public ResumeService(JdbcTemplate jdbc,CandidateService candidates){this.jdbc=jdbc;this.candidates=candidates;}
-    public record Resume(UUID id,String title,String originalText,String contentHash){}
+    public ResumeService(JdbcTemplate jdbc,CandidateService candidates,Clock clock){this.jdbc=jdbc;this.candidates=candidates;this.clock=clock;}
+    public record Resume(UUID id,String title,String originalText,String contentHash,boolean layoutSource){}
     public record Summary(UUID id,String title,String contentHash){}
     public record Preview(UUID id,UUID jobId,String policyVersion,List<String> required,List<ResumeMatcher.Evidence> matched,List<String> missing,Integer overlapPercent,String output,String outputHash){}
     private record Stored(UUID jobId,long candidateVersion,long jobVersion,String policyVersion,String output,String hash,boolean approved){}
@@ -39,18 +41,34 @@ public class ResumeService {
     private static boolean valid(String text,int max,boolean multiline){
         return text!=null&&!text.isBlank()&&text.length()<=max&&!text.chars().anyMatch(c->Character.isISOControl(c)&&!(multiline&&(c==9||c==10||c==13)));
     }
+    private static Resume row(ResultSet r,int n)throws SQLException{
+        String original=r.getString("original_text"),hash=r.getString("content_hash");
+        return new Resume(id(r,"id"),r.getString("title"),original,hash,!hash.equals(TemplateRenderer.hash(original)));
+    }
+    @Transactional
+    public Resume importDocument(WorkspacePrincipal p,UUID candidate,String title,String format,String data,Boolean syntheticAcknowledged){
+        operator(p);
+        if(!Boolean.TRUE.equals(syntheticAcknowledged)||!valid(title,120,false))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Synthetic resume acknowledgement and title required");
+        consent(p,candidate);
+        var source=ResumeLayout.decode(format,data);
+        String original=ResumeLayout.text(source);
+        if(!valid(original,20000,true))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Document text unavailable or invalid");
+        return persist(p,candidate,title,original,ResumeLayout.hash(original,source));
+    }
     @Transactional
     public Resume upload(WorkspacePrincipal p,UUID candidate,String title,String original,Boolean syntheticAcknowledged){
         operator(p);if(!Boolean.TRUE.equals(syntheticAcknowledged)||!valid(title,120,false)||!valid(original,20000,true))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Synthetic UTF-8 plain text required");
+        return persist(p,candidate,title,original,TemplateRenderer.hash(original));
+    }
+    private Resume persist(WorkspacePrincipal p,UUID candidate,String title,String original,String hash){
         lock(p);consent(p,candidate);
-        String hash=TemplateRenderer.hash(original);
-        var existing=jdbc.query("SELECT * FROM resumes WHERE workspace_id=? AND candidate_id=? AND content_hash=?",(r,n)->new Resume(id(r,"id"),r.getString("title"),r.getString("original_text"),r.getString("content_hash")),p.workspaceId(),candidate,hash);
+        var existing=jdbc.query("SELECT * FROM resumes WHERE workspace_id=? AND candidate_id=? AND content_hash=?",ResumeService::row,p.workspaceId(),candidate,hash);
         if(!existing.isEmpty())return existing.getFirst();
         if(jdbc.queryForObject("SELECT count(*) FROM resumes WHERE workspace_id=? AND candidate_id=?",Integer.class,p.workspaceId(),candidate)>=20)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Resume limit reached");
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO resumes(id,workspace_id,candidate_id,original_text,content_hash,title,created_by) VALUES(?,?,?,?,?,?,?)",id,p.workspaceId(),candidate,original,hash,title.trim(),p.userId());
-        return new Resume(id,title.trim(),original,hash);
+        return new Resume(id,title.trim(),original,hash,!hash.equals(TemplateRenderer.hash(original)));
     }
     @Transactional(readOnly=true)
     public List<Summary> list(WorkspacePrincipal p,UUID candidate){
@@ -60,11 +78,16 @@ public class ResumeService {
     @Transactional(readOnly=true)
     public Resume read(WorkspacePrincipal p,UUID candidate,UUID resume){
         consent(p,candidate);
-        return one(jdbc.query("SELECT * FROM resumes WHERE workspace_id=? AND candidate_id=? AND id=?",(r,n)->new Resume(id(r,"id"),r.getString("title"),r.getString("original_text"),r.getString("content_hash")),p.workspaceId(),candidate,resume));
+        return one(jdbc.query("SELECT * FROM resumes WHERE workspace_id=? AND candidate_id=? AND id=?",ResumeService::row,p.workspaceId(),candidate,resume));
     }
     private record Job(String text,long version){}
     private Job job(WorkspacePrincipal p,UUID id){
-        return one(jdbc.query("SELECT title,description,version FROM jobs WHERE workspace_id=? AND id=? AND source_mode=?",(r,n)->new Job(r.getString("title")+" "+r.getString("description"),r.getLong("version")),p.workspaceId(),id,p.workspaceMode()));
+        return one(jdbc.query("SELECT title,description,version,classification,published_at FROM jobs WHERE workspace_id=? AND id=? AND source_mode=?",(r,n)->{
+            var ts=r.getTimestamp("published_at");Instant now=clock.instant();
+            if(!"ELIGIBLE".equals(r.getString("classification"))||ts==null||ts.toInstant().isAfter(now)||ts.toInstant().isBefore(now.minus(Duration.ofHours(24))))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Current eligible job evidence required");
+            return new Job(r.getString("title")+" "+r.getString("description"),r.getLong("version"));
+        },p.workspaceId(),id,p.workspaceMode()));
     }
     @Transactional
     public Preview match(WorkspacePrincipal p,UUID candidate,UUID resume,UUID jobId){return match(p,candidate,resume,jobId,false);}
@@ -102,6 +125,16 @@ public class ResumeService {
         operator(p);lock(p);var m=stored(p,candidate,resume,match);current(p,candidate,resume,match,m);
         if(!m.approved())throw new ResponseStatusException(HttpStatus.CONFLICT,"Preview approval required");
         return m.output();
+    }
+    @Transactional
+    public ResumeLayout.Export exportLayout(WorkspacePrincipal p,UUID candidate,UUID resume,UUID match,String format,String data){
+        operator(p);lock(p);var m=stored(p,candidate,resume,match);current(p,candidate,resume,match,m);
+        if(!m.approved())throw new ResponseStatusException(HttpStatus.CONFLICT,"Preview approval required");
+        var original=read(p,candidate,resume);
+        if(!original.layoutSource())throw new ResponseStatusException(HttpStatus.CONFLICT,"Original document not imported");
+        var source=ResumeLayout.decode(format,data);
+        if(!original.contentHash().equals(ResumeLayout.hash(original.originalText(),source)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Select the exact original file used for this resume");
+        return ResumeLayout.append(source,original.originalText(),m.output());
     }
     @Transactional
     public void delete(WorkspacePrincipal p,UUID candidate,UUID resume){

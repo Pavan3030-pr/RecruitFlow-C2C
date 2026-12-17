@@ -128,10 +128,22 @@ test('desktop: candidate consent, original resume, exact export and deletion', {
   const downloaded=p.waitForEvent('download');await button(p,'Download approved text').click();
   const d=await downloaded;assert.equal(d.suggestedFilename(),'tailored-synthetic-resume.txt');
   const output=await readFile(await d.path(),'utf8');assert.ok(output.includes('Skills: Java, Spring Boot, SQL'));
+  const sourceDocuments=[];
   for(const [format,signature] of [['DOCX','PK'],['PDF','%PDF']]){
    const pending=p.waitForEvent('download');await button(p,'Download approved '+format).click();const exported=await pending;
    assert.equal(exported.suggestedFilename(),'tailored-synthetic-resume.'+format.toLowerCase());
-   const bytes=await readFile(await exported.path());assert.ok(bytes.subarray(0,signature.length).toString()===signature);
+   const bytes=await readFile(await exported.path());assert.ok(bytes.subarray(0,signature.length).toString()===signature);sourceDocuments.push({format:format.toLowerCase(),bytes,signature});
+  }
+  for(const {format,bytes,signature} of sourceDocuments){
+   const label='Layout source '+format;
+   await p.getByLabel('Resume title').fill(label);
+   await p.getByLabel('Original DOCX or PDF (optional, 1 MiB max)',{exact:true}).setInputFiles({name:'original.'+format,mimeType:format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:bytes});
+   await p.getByLabel('This resume contains only synthetic information.').check();await button(p,'Save original resume').click();
+   await visible(heading(p,'Original · '+label));await firstOption(p,'Target eligible job');await button(p,'Generate evidence match').click();
+   await visible(heading(p,'Skill evidence report'));assert.equal(await button(p,'Download layout-preserving document').isDisabled(),true);
+   await p.getByLabel('I reviewed the exact output and its evidence.').check();await button(p,'Approve preview').click();await enabled(button(p,'Download layout-preserving document'));
+   const preserved=p.waitForEvent('download');await button(p,'Download layout-preserving document').click();const file=await preserved;assert.equal(file.suggestedFilename(),'layout-preserved-synthetic-resume.'+format);
+   const saved=await readFile(await file.path());assert.equal(saved.subarray(0,signature.length).toString(),signature);assert.ok(saved.length>bytes.length/2);
   }
   await p.getByLabel('Delete this resume and its match records.').check();await button(p,'Remove resume').click();
   await visible(p.getByText('Resume removed.',{exact:true}));
