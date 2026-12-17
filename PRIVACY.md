@@ -1,12 +1,14 @@
 # RecruitFlow C2C — Privacy Policy
 
-Last updated: 11 December 2026
+Last updated: 17 December 2026
 
 RecruitFlow C2C is an independent software assessment prototype, not an official LinkedIn or Gmail product. This policy describes the current demo and the optional authorized test deployment. The operator is the project maintainer, [Pavan3030-pr](https://github.com/Pavan3030-pr).
 
 ## Information processed
 
 The public demo uses synthetic candidate, job and contact records. Do not upload real resumes, real candidate details, or personal contact data to the public demo. Session cookies, workspace identifiers, user actions, consent state and security audit events are processed to provide the service and protect it.
+
+Synthetic document import processes the extracted resume text and a fingerprint of the source file. The original uploaded document binary is not stored by the application. A layout-retaining export processes the exact original file again, adds an approved evidence annex and returns the resulting file. Do not import real documents in the public demo.
 
 If a separate authorized test deployment is activated, LinkedIn OpenID Connect is used to verify an approved account. The app processes the issuer, subject identifier and display name associated with an enrolled workspace. It does not request a LinkedIn password or claim permission to search all LinkedIn posts. Authorized source records may include job descriptions, source links, original publication timestamps and explicitly permitted application contacts. Only records the operator is authorized to process may be imported.
 

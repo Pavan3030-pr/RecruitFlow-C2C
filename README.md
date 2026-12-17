@@ -21,7 +21,7 @@ The public assessment workspace runs on Vercel, Render and Neon. Select **Enter 
 | Eligibility screening | Rolling 24-hour publication window, US location, Java developer relevance and explicit C2C eligibility; exclusion of bench marketing, hotlists and incompatible roles or contracts |
 | Contact management | Application contact extraction from permitted source records, review, deduplication and suppression |
 | Candidate workspace | Synthetic candidate profiles, consent tracking, resume lifecycle and deletion |
-| Resume matching | Evidence-based skill matching, original text retention, approval and TXT/DOCX/PDF export; optional free-model skill prioritization |
+| Resume matching | Evidence-based skill matching, original text retention, static DOCX/PDF import, approval, layout-retaining document export and TXT/DOCX/PDF generation; optional free-model skill prioritization |
 | Outreach | Versioned templates, personalized drafts, exact-revision approval, duplicate prevention, simulated outbox and batch draft preparation |
 | Conversation tracking | Simulated replies, opt-outs and follow-up eligibility; separate authorized Gmail test integration |
 | Analytics | Database-derived pipeline metrics, HTML and CSV reports, and audit history |
@@ -52,7 +52,7 @@ The backend is a modular monolith with server-side authorization and transaction
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS |
 | Backend | Java 21, Spring Boot 4, Spring Security, REST APIs, JPA and JDBC |
 | Database | PostgreSQL, Flyway SQL migrations |
-| Document export | DOCX generation, Apache PDFBox |
+| Document export | Bounded OOXML parsing and DOCX generation, Apache PDFBox |
 | Integrations | LinkedIn OpenID Connect, Gmail API, OpenRouter |
 | Infrastructure | Docker Compose, Vercel, Render, Neon |
 | Quality | Maven, JUnit, Playwright, GitHub Actions, dependency security checks |
@@ -65,7 +65,7 @@ The backend is a modular monolith with server-side authorization and transaction
 2. Select **Enter demo**.
 3. Open **Job discovery** and run the seven search keywords.
 4. Inspect eligible jobs and approve a source-linked contact.
-5. Review a candidate profile, match a resume and generate an outreach draft.
+5. Review a synthetic candidate, enter resume text or import a static synthetic DOCX/PDF, match it to an eligible job, and approve the exact revision. For a layout-retaining export, select the original file again if needed. Generate an outreach draft.
 6. Approve the message revision, authorize the local simulation and inspect analytics.
 
 ### Local development
@@ -111,6 +111,10 @@ Local defaults are defined in [`.env.example`](.env.example). The default Compos
 
 Do not commit secrets. Production configuration requires HTTPS, secure cookies, restricted database permissions and explicit integration authorization. See the [deployment guide](docs/deployment-vercel-render.md) for details.
 
+### Document handling
+
+Resume matching requires a currently eligible job and candidate consent. Static, text-based DOCX and PDF files up to 1 MiB are supported (PDFs up to 12 pages). The imported text and original-file fingerprint are stored; the original binary is not retained by the application. Layout-retaining export requires the exact source bytes and approved match revision. It retains the existing DOCX content and formatting or PDF pages, adding an evidence annex rather than rewriting arbitrary text in place. Word pagination may vary by viewer. Encrypted, scanned/image-only, active-content and unsupported documents are rejected; generated text-based TXT/DOCX/PDF exports remain available. Use synthetic documents in the public demo.
+
 ## Repository layout
 
 ```text
@@ -139,7 +143,7 @@ npm run build
 
 Backend verification uses Java 21, Maven and the configured test database. The complete reproducible test environment and commands are defined in the [CI workflow](.github/workflows/ci.yml).
 
-Evidence: [successful integration-fix CI run](https://github.com/Pavan3030-pr/RecruitFlow-C2C/actions/runs/48754892432) and [verified public browser walkthrough](https://github.com/Pavan3030-pr/RecruitFlow-C2C/actions/runs/48759234542).
+Evidence: [automated quality gates](https://github.com/Pavan3030-pr/RecruitFlow-C2C/actions/workflows/ci.yml) and [verified public browser walkthrough](https://github.com/Pavan3030-pr/RecruitFlow-C2C/actions/runs/48759234542).
 
 The recorded assessment walkthrough processed 12 synthetic opportunities: 2 eligible, 1 requiring review and 9 rejected. It verified contact review, resume exports, one simulated outreach event, analytics exports and session invalidation after logout. These are assessment fixture results, not live LinkedIn search results or delivered recruiter emails.
 
@@ -161,7 +165,7 @@ The recorded assessment walkthrough processed 12 synthetic opportunities: 2 elig
 | LinkedIn post search | Requires separately authorized data access; not enabled |
 | Gmail | Authorized test-recipient transport implemented; live send and reply verification pending |
 | OpenRouter | Optional free-model skill prioritization implemented; live response verification pending |
-| Resume customization | Evidence-based matching and generated exports; full generative rewriting and original DOCX/PDF layout preservation are not implemented |
+| Resume customization | Static DOCX/PDF import, evidence-based matching, generated exports and original-layout retention via an appended evidence annex; arbitrary in-place generative rewriting and OCR are not supported |
 | Employer-specific email template | Versioned sample template provided; official template not supplied |
 
 The application uses approved data access rather than unrestricted LinkedIn scraping. Gmail API is used in place of SMTP/IMAP credentials, and document exports are cross-platform. These implementation choices do not imply employer approval of the assessment alternatives.
