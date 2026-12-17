@@ -30,6 +30,11 @@ public final class TemplateRenderer {
         if(result.contains("{{")||result.contains("}}"))bad("Unresolved template placeholder");
         return result;
     }
+    public static String withJobHook(String body,List<String> technologies){
+        if(technologies==null||technologies.isEmpty())return body;
+        String hook="Job requirements identified: "+String.join(", ",technologies.stream().distinct().limit(3).toList())+".";
+        return body.length()+hook.length()+2<=12000?body+"\n\n"+hook:body;
+    }
     public static void validate(String subject,String body,boolean rendered){
         if(subject==null||subject.isBlank()||subject.length()>250||subject.chars().anyMatch(Character::isISOControl))bad("Invalid subject");
         if(body==null||body.isBlank()||body.length()>12000||body.chars().anyMatch(c->Character.isISOControl(c)&&c!=10&&c!=13&&c!=9))bad("Invalid body");

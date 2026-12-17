@@ -1,6 +1,7 @@
 package com.recruitflow.outreach;
 
 import com.recruitflow.identity.WorkspacePrincipal;
+import com.recruitflow.candidates.ResumeMatcher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,7 @@ public class OutreachService {
         String subject,String body,String candidateName,String candidateSummary,long candidateVersion,long contactVersion,long jobVersion,String sourceUrl,String contentHash,String kind,UUID parentAttemptId){}
     public record Attempt(UUID id,UUID draftId,int revision,String mode,String state,Instant createdAt,Instant finishedAt,String kind){}
     public record Page<T>(List<T> items,String nextCursor){}
-    private record Evidence(String recipient,String contactName,String jobTitle,String sourceUrl,long contactVersion,long jobVersion,Candidate candidate){}
+    private record Evidence(String recipient,String contactName,String jobTitle,String description,String sourceUrl,long contactVersion,long jobVersion,Candidate candidate){}
     private void op(WorkspacePrincipal p){if(!Set.of("OWNER","OPERATOR").contains(p.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
     private void demo(WorkspacePrincipal p){if(!"DEMO".equals(p.workspaceMode()))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"External delivery is not configured");}
     private void lock(WorkspacePrincipal p){
@@ -57,7 +58,7 @@ public class OutreachService {
         if(!"GRANTED".equals(c.consentState())||!c.synthetic())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Candidate consent or mode invalid");
         Instant now=clock.instant();
         return one(jdbc.query("""
-            SELECT jc.*,j.title,j.version AS job_version,j.classification,j.published_at,j.source_mode,c.email_key,
+            SELECT jc.*,j.title,j.description,j.version AS job_version,j.classification,j.published_at,j.source_mode,c.email_key,
                    (s.contact_id IS NOT NULL) AS suppressed
             FROM job_contacts jc JOIN jobs j ON j.workspace_id=jc.workspace_id AND j.id=jc.job_id
             JOIN contacts c ON c.workspace_id=jc.workspace_id AND c.id=jc.contact_id
@@ -70,7 +71,7 @@ public class OutreachService {
                     pub==null||pub.isAfter(now)||pub.isBefore(now.minus(Duration.ofHours(24)))||
                     !"DEMO".equals(r.getString("source_mode"))||!email.endsWith("@example.invalid"))
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Contact, job or source not eligible");
-                return new Evidence(email,r.getString("display_name"),r.getString("title"),r.getString("source_url"),r.getLong("version"),r.getLong("job_version"),c);
+                return new Evidence(email,r.getString("display_name"),r.getString("title"),r.getString("description"),r.getString("source_url"),r.getLong("version"),r.getLong("job_version"),c);
             },p.workspaceId(),job,contact));
     }
     private String hash(UUID draft,int revision,UUID template,Evidence e,String subject,String body){
@@ -98,6 +99,7 @@ public class OutreachService {
         var t=one(jdbc.query("SELECT * FROM templates WHERE workspace_id=? AND id=? AND demo",OutreachService::template,p.workspaceId(),template));
         var values=Map.of("role",e.jobTitle(),"contact_name",e.contactName(),"candidate_name",e.candidate().name(),"candidate_summary",e.candidate().summary(),"source_url",e.sourceUrl());
         String subject=TemplateRenderer.render(t.subject(),values),body=TemplateRenderer.render(t.body(),values);
+        body=TemplateRenderer.withJobHook(body,ResumeMatcher.requiredTechnologies(e.description()));
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO drafts(id,workspace_id,job_id,contact_id,candidate_id,state,revision,created_by) VALUES(?,?,?,?,?,'DRAFT',1,?)",id,p.workspaceId(),job,contact,candidate,p.userId());
         revision(p,id,1,template,e,subject,body);return read(p,id);
