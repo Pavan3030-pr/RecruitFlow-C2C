@@ -13,4 +13,11 @@ class ResumeMatcherTest {
         assertThat(ResumeMatcher.match("No recognized technology",original).score()).isNull();
         assertThat(ResumeMatcher.match("Java","Skills: Java\nNo Java experience").matched()).isEmpty();
     }
+    @Test void highlightsOriginalExperienceNotInventedClaims(){
+        String original="Skills: Java, Spring Boot, Kafka\nBuilt a Java service for inventory management.\nDeveloped Spring Boot APIs for synthetic records.\nLearning Kafka for future work.";
+        var result=ResumeMatcher.match("Java Spring Boot Kafka",original);
+        assertThat(result.output()).contains("Relevant original experience:","Built a Java service for inventory management.","Developed Spring Boot APIs for synthetic records.").endsWith(original);
+        assertThat(result.output().substring(0,result.output().length()-original.length())).doesNotContain("Learning Kafka");
+        assertThat(ResumeMatcher.requiredTechnologies("Kafka, Docker, PostgreSQL, Terraform")).contains("Kafka","Docker","PostgreSQL","Terraform");
+    }
 }

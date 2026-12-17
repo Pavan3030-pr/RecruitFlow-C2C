@@ -11,7 +11,7 @@ import java.util.*;
 @Component
 @ConditionalOnProperty(name="app.resume-ai.enabled",havingValue="true")
 public class ResumeAiPrioritizer {
- public static final String VERSION="free-model-skill-priority-v1";
+ public static final String VERSION="free-model-evidence-v2";
  private final ObjectMapper json;
  private final String key,model;
  private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).followRedirects(HttpClient.Redirect.NEVER).build();
@@ -29,7 +29,7 @@ public class ResumeAiPrioritizer {
   try{
    // Only canonical dictionary terms leave the server. No personal data, resume prose or source text.
    String prompt="Return a JSON array containing exactly these verified skill names, ordered by relevance to the required skill names. Do not add or remove any skill. Verified: "+json.writeValueAsString(skills)+". Required: "+json.writeValueAsString(evidence.required());
-   String body=json.writeValueAsString(Map.of("model",model,"messages",List.of(Map.of("role","user","content",prompt)),"max_tokens",160,"temperature",0));
+   String body=json.writeValueAsString(Map.of("model",model,"messages",List.of(Map.of("role","user","content",prompt)),"max_tokens",1000,"temperature",0));
    var req=HttpRequest.newBuilder(URI.create("https://openrouter.ai/api/v1/chat/completions")).timeout(Duration.ofSeconds(30)).header("Authorization","Bearer "+key).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
    var response=http.send(req,HttpResponse.BodyHandlers.ofInputStream());
    try(var input=response.body()){
@@ -40,7 +40,7 @@ public class ResumeAiPrioritizer {
     List<String> result=new ArrayList<>();for(var item:order){if(!item.isTextual())throw new IllegalStateException("Invalid model item");result.add(item.asText());}
     var ranked=validateOrder(skills,result);
     Map<String,ResumeMatcher.Evidence> map=new HashMap<>();for(var match:evidence.matched())map.put(match.skill(),match);
-    return new ResumeMatcher.Match(evidence.required(),ranked.stream().map(map::get).toList(),evidence.missing(),"Relevant declared skills: "+String.join(", ",ranked)+"\n\n"+original);
+    return new ResumeMatcher.Match(evidence.required(),ranked.stream().map(map::get).toList(),evidence.missing(),ResumeMatcher.introduction(original,ranked));
    }
   }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IllegalStateException("AI request interrupted");}
   catch(Exception ex){throw new IllegalStateException("Free model result could not be verified");}

@@ -30,11 +30,11 @@ public final class EligibilityPolicy {
     private static final Pattern LOCATION_NEGATION=Pattern.compile("\\b(?:outside|not in|excluding|except)\\s+(?:the\\s+)?(?:us|u\\.s\\.|usa|united states)\\b");
     private static final Pattern JAVA=Pattern.compile("\\bjava\\b");
     private static final Pattern DEVELOPER=Pattern.compile("\\b(?:developer|development engineer|engineer|programmer|software development|architect)\\b");
-    private static final Pattern IRRELEVANT=Pattern.compile("\\b(?:qa|quality assurance|tester|testing|sdet|sales|recruiter|recruitment|talent acquisition|business development|support engineer|administrator|trainer)\\b");
+    private static final Pattern IRRELEVANT=Pattern.compile("\\b(?:qa|quality assurance|tester|testing|sdet|sales|recruiter|recruitment|talent acquisition|business development|support engineer|administrator|trainer|devops|site reliability|sre|salesforce|business analyst|data scientist|data engineer|security engineer)\\b");
     private static final Pattern OTHER_ROLE=Pattern.compile("\\b(?:qa|python|javascript|react|data analyst|accountant)\\b");
     private static final Pattern MULTI_ROLE=Pattern.compile("\\b(?:python|javascript|qa|sdet|sales|recruiter)\\b");
     private static final Pattern HOTLIST=Pattern.compile("\\b(?:available consultants|consultants available|consultants on (?:the )?bench|our bench|our hotlist|marketing hotlist)\\b");
-    private static final Pattern BENCH=Pattern.compile("\\b(?:bench sales|bench marketing|available consultants|consultants available)\\b");
+    private static final Pattern BENCH=Pattern.compile("\\b(?:bench sales|bench marketing|available consultants|consultants available|on my bench|on our bench|candidate available|marketing my consultant|marketing our consultants)\\b");
     private static final Pattern SALES=Pattern.compile("\\b(?:sales|business development)\\b");
     private static final Pattern HOTLIST_TITLE=Pattern.compile("\\bhotlist\\b");
     private static final Pattern BENCH_CONTRACT=Pattern.compile("\\bbench\\b");

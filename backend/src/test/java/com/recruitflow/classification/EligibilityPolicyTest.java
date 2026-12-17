@@ -63,6 +63,10 @@ class EligibilityPolicyTest {
         check(p("Java / Python Developer","",now,"US","Dallas","C2C"),EligibilityPolicy.Status.REVIEW,"ROLE_UNKNOWN");
         check(p("Java Support Engineer","",now,"US","Dallas","C2C"),EligibilityPolicy.Status.REJECTED,"ROLE_MISMATCH");
     }
+    @Test void excludesMixedDomainAndBenchMarketing(){
+        for(String title:List.of("Java DevOps Engineer","Java Salesforce Developer","Java Site Reliability Engineer","Java Data Engineer"))check(p(title,"",now,"US","Dallas","C2C"),EligibilityPolicy.Status.REJECTED,"ROLE_MISMATCH");
+        check(p("Java Developer","I have a candidate available on my bench",now,"US","Dallas","C2C"),EligibilityPolicy.Status.REJECTED,"BENCH_MARKETING");
+    }
     @Test void deterministicFreshnessInvariants(){
         for(int seconds:new int[]{-100000,-86405,-86401,-86400,-86399,-43200,-1,0,1,5,100000}){
             var result=policy.classify(p("Java Developer","",now.plusSeconds(seconds),"US","Dallas","C2C"),now);

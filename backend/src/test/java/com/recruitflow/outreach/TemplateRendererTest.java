@@ -12,4 +12,7 @@ class TemplateRendererTest {
         assertThat(TemplateRenderer.hash("ab","c")).isNotEqualTo(TemplateRenderer.hash("a","bc"));
         assertThat(TemplateRenderer.hash("a","b")).isEqualTo(TemplateRenderer.hash("a","b"));
     }
+    @Test void hookIsJobEvidenceNotInventedExperience(){
+        assertThat(TemplateRenderer.withJobHook("Hello",java.util.List.of("Java","SQL","Java","Kafka","Docker"))).isEqualTo("Hello\n\nJob requirements identified: Java, SQL, Kafka.");
+    }
 }
