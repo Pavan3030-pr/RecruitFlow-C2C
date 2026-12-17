@@ -34,4 +34,29 @@ class ResumeIntegrationTest {
         candidates.delete(p,c.id(),granted.version());
         status(404,()->resumes.read(p,c.id(),r.id()));
     }
+
+    @Test void documentImportBindsExactFileAndApprovedRevision(){
+        var p=identity.createDemo();var other=identity.createDemo();var c=candidates.list(p,null,25,null).items().getFirst();
+        discovery.discover(p,"DEMO","Java Developer",50);
+        var j=discovery.list(p,null,"ELIGIBLE",null,25).items().getFirst();
+        String original="Synthetic candidate\nSkills: Java, Spring Boot";
+        String source=java.util.Base64.getEncoder().encodeToString(ResumeDocument.docx(original));
+        status(400,()->resumes.importDocument(p,c.id(),"Source","docx",source,false));
+        var r=resumes.importDocument(p,c.id(),"Source","docx",source,true);
+        assertThat(r.layoutSource()).isTrue();
+        assertThat(r.originalText()).isEqualTo(original);
+        assertThat(resumes.importDocument(p,c.id(),"Duplicate source","docx",source,true).id()).isEqualTo(r.id());
+        assertThat(resumes.upload(p,c.id(),"Plain text",original,true).layoutSource()).isFalse();
+        var rejected=discovery.list(p,null,"REJECTED",null,25).items().getFirst();
+        status(422,()->resumes.match(p,c.id(),r.id(),rejected.id()));
+        var m=resumes.match(p,c.id(),r.id(),j.id());
+        status(409,()->resumes.exportLayout(p,c.id(),r.id(),m.id(),"docx",source));
+        resumes.approve(p,c.id(),r.id(),m.id(),m.outputHash());
+        assertThat(resumes.exportLayout(p,c.id(),r.id(),m.id(),"docx",source).bytes()).startsWith((byte)'P',(byte)'K');
+        String different=java.util.Base64.getEncoder().encodeToString(ResumeDocument.docx(original+"\nNew text"));
+        status(409,()->resumes.exportLayout(p,c.id(),r.id(),m.id(),"docx",different));
+        status(404,()->resumes.exportLayout(other,c.id(),r.id(),m.id(),"docx",source));
+        candidates.consent(p,c.id(),c.version(),"REVOKED","Synthetic withdrawal");
+        status(422,()->resumes.exportLayout(p,c.id(),r.id(),m.id(),"docx",source));
+    }
 }

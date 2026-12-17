@@ -16,6 +16,7 @@ import java.util.Set;
 @Order(Ordered.HIGHEST_PRECEDENCE+10)
 public class ApiRequestGuard extends OncePerRequestFilter {
     static final int LIMIT=256*1024;
+    static final int DOCUMENT_LIMIT=1536*1024;
     private final AuthSettings settings;
     public ApiRequestGuard(AuthSettings settings){this.settings=settings;}
     private void reject(HttpServletResponse response,int status,String title)throws IOException{
@@ -35,10 +36,12 @@ public class ApiRequestGuard extends OncePerRequestFilter {
         if((origin!=null&&!settings.baseUrl.equals(origin))||"cross-site".equalsIgnoreCase(request.getHeader("Sec-Fetch-Site"))){
             reject(response,403,"Origin not allowed");return;
         }
-        if(request.getContentLengthLong()>LIMIT){reject(response,413,"Request too large");return;}
+        String path=request.getRequestURI().substring(request.getContextPath().length());
+        int limit="POST".equals(request.getMethod())&&path.matches("/api/v1/candidates/[0-9a-fA-F-]{36}/resumes/(?:import-document|[0-9a-fA-F-]{36}/layout-export)")?DOCUMENT_LIMIT:LIMIT;
+        if(request.getContentLengthLong()>limit){reject(response,413,"Request too large");return;}
         // Bound chunked requests as well as Content-Length requests.
-        byte[] body=request.getInputStream().readNBytes(LIMIT+1);
-        if(body.length>LIMIT){reject(response,413,"Request too large");return;}
+        byte[] body=request.getInputStream().readNBytes(limit+1);
+        if(body.length>limit){reject(response,413,"Request too large");return;}
         if(body.length>0){
             String type=request.getContentType();
             if(type==null||!type.split(";",2)[0].trim().equalsIgnoreCase("application/json")){
