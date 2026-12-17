@@ -40,11 +40,19 @@ class DiscoveryIntegrationTest {
             var first=a.search("Java Developer");assertThat(first.statusCode()).isEqualTo(201);
             assertThat(first.body()).contains("\"status\":\"COMPLETED\"","\"pending\":0","\"eligible\":2","\"review\":1");
             UUID run=UUID.fromString(field(first.body(),"id"));
+            var versions=jdbc.queryForList("SELECT id,version FROM jobs WHERE workspace_id=? ORDER BY id",ws);
             assertThat(a.search("Java Developer").statusCode()).isEqualTo(201);
+            // Refreshing unchanged source evidence must not invalidate approved resume/outreach revisions.
+            assertThat(jdbc.queryForList("SELECT id,version FROM jobs WHERE workspace_id=? ORDER BY id",ws)).isEqualTo(versions);
             Integer count=jdbc.queryForObject("SELECT count(*) FROM jobs WHERE workspace_id=?",Integer.class,ws);
             assertThat(count).isPositive();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM run_posts WHERE workspace_id=? AND run_id=?",Integer.class,ws,run)).isEqualTo(count);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM discovery_runs WHERE workspace_id=?",Integer.class,ws)).isEqualTo(2);
+            UUID altered=jdbc.queryForObject("SELECT id FROM jobs WHERE workspace_id=? AND classification='ELIGIBLE' ORDER BY id LIMIT 1",UUID.class,ws);
+            Long oldVersion=jdbc.queryForObject("SELECT version FROM jobs WHERE id=?",Long.class,altered);
+            jdbc.update("UPDATE jobs SET description='Changed job evidence' WHERE id=?",altered);
+            assertThat(a.search("Java Developer").statusCode()).isEqualTo(201);
+            assertThat(jdbc.queryForObject("SELECT version FROM jobs WHERE id=?",Long.class,altered)).isEqualTo(oldVersion+1);
             var page=a.call("GET","/api/v1/jobs?limit=1",null,null);
             assertThat(page.statusCode()).isEqualTo(200);
             String job=field(page.body(),"id"),cursor=field(page.body(),"nextCursor");
@@ -75,3 +83,4 @@ class DiscoveryIntegrationTest {
         }
     }
 }
+
