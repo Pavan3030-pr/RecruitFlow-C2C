@@ -97,8 +97,9 @@ public class DiscoveryService {
     }
     private Run persist(WorkspacePrincipal p,String source,UUID run,Instant now,List<JobSourcePort.SourcePost> records){
         int invalid=0;
+        Set<String> seen=new HashSet<>();
         for(var post:records){
-            if(!valid(post)){invalid++;continue;}
+            if(!valid(post)||!seen.add(post.externalId())){invalid++;continue;}
             var decision=policy.classify(post,now);
             String reasons=String.join(",",decision.reasons());
             UUID jobId=jdbc.queryForObject("""
@@ -107,7 +108,14 @@ public class DiscoveryService {
                 ON CONFLICT(workspace_id,source,external_id) DO UPDATE SET
                   source_url=EXCLUDED.source_url,title=EXCLUDED.title,description=EXCLUDED.description,published_at=EXCLUDED.published_at,
                   country=EXCLUDED.country,region=EXCLUDED.region,contract_evidence=EXCLUDED.contract_evidence,
-                  last_seen_at=EXCLUDED.last_seen_at,updated_at=CURRENT_TIMESTAMP,classification=EXCLUDED.classification,reason_codes=EXCLUDED.reason_codes,version=jobs.version+1
+                  last_seen_at=EXCLUDED.last_seen_at,
+                  updated_at=CASE WHEN ROW(jobs.source_url,jobs.title,jobs.description,jobs.published_at,jobs.country,jobs.region,jobs.contract_evidence,jobs.classification,jobs.reason_codes)
+                    IS DISTINCT FROM ROW(EXCLUDED.source_url,EXCLUDED.title,EXCLUDED.description,EXCLUDED.published_at,EXCLUDED.country,EXCLUDED.region,EXCLUDED.contract_evidence,EXCLUDED.classification,EXCLUDED.reason_codes)
+                    THEN CURRENT_TIMESTAMP ELSE jobs.updated_at END,
+                  version=CASE WHEN ROW(jobs.source_url,jobs.title,jobs.description,jobs.published_at,jobs.country,jobs.region,jobs.contract_evidence,jobs.classification,jobs.reason_codes)
+                    IS DISTINCT FROM ROW(EXCLUDED.source_url,EXCLUDED.title,EXCLUDED.description,EXCLUDED.published_at,EXCLUDED.country,EXCLUDED.region,EXCLUDED.contract_evidence,EXCLUDED.classification,EXCLUDED.reason_codes)
+                    THEN jobs.version+1 ELSE jobs.version END,
+                  classification=EXCLUDED.classification,reason_codes=EXCLUDED.reason_codes
                 RETURNING id
                 """,UUID.class,UUID.randomUUID(),p.workspaceId(),source,post.externalId(),post.sourceUrl(),post.title(),post.description(),utc(post.publishedAt()),post.country(),post.region(),post.contractEvidence(),p.workspaceMode(),utc(now),decision.status().name(),reasons);
             contacts.capture(p,jobId,post,now);
@@ -167,3 +175,4 @@ public class DiscoveryService {
         return new Page(results,next,asOf);
     }
 }
+

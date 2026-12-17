@@ -187,3 +187,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
  .card-actions>*{max-width:100%;white-space:normal}
  .contact-toolbar>*{min-width:0}
 }
+
+.workspace-connect{border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;gap:6px}
+.workspace-connect p{margin:0;font-size:14px}
